@@ -38,21 +38,13 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
   const [applicantPhone, setApplicantPhone] = useState('+251 9');
   const [department, setDepartment] = useState(vacancy.department || 'Technology & IT');
   const [customDepartment, setCustomDepartment] = useState('');
-  const [city, setCity] = useState('Addis Ababa');
-  const [experienceYears, setExperienceYears] = useState('2-4 years');
+  const [city, setCity] = useState('');
+  const [experienceYears, setExperienceYears] = useState('');
   const [educationLevel, setEducationLevel] = useState("Bachelor's Degree");
-  
-  // Related salary and negotiations fields
-  const [expectedSalary, setExpectedSalary] = useState('55,000 ETB / month');
-  const [isSalaryNegotiable, setIsSalaryNegotiable] = useState(true);
-  const [salaryNegotiationPreference, setSalaryNegotiationPreference] = useState('Negotiable (ክፍት ነው)');
-  const [currentSalary, setCurrentSalary] = useState('');
-  const [noticePeriod, setNoticePeriod] = useState('2 Weeks');
-  const [employmentStatus, setEmploymentStatus] = useState('Employed (Exploring new roles)');
+  const [expectedSalary, setExpectedSalary] = useState('');
 
   const [coverLetter, setCoverLetter] = useState('');
   const [portfolioUrl, setPortfolioUrl] = useState('');
-  const [linkedinUrl, setLinkedinUrl] = useState('');
   const [documents, setDocuments] = useState<Array<{
     documentType: string;
     fileName: string;
@@ -89,7 +81,14 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
     try {
       setLoading(true);
       
-      const fullCoverLetter = `[Department: ${effectiveDepartment} | Location: ${city} | Experience: ${experienceYears} | Education: ${educationLevel} | Expected Salary: ${expectedSalary} (${salaryNegotiationPreference}) | Notice Period: ${noticePeriod}]\n\n${coverLetter}`;
+      const metaParts = [
+        `Department: ${effectiveDepartment}`,
+        ...(city.trim() ? [`Location: ${city.trim()}`] : []),
+        `Education: ${educationLevel}`,
+        ...(experienceYears.trim() ? [`Experience: ${experienceYears.trim()}`] : []),
+        ...(expectedSalary.trim() ? [`Expected Salary: ${expectedSalary.trim()}`] : []),
+      ];
+      const fullCoverLetter = `[${metaParts.join(' | ')}]${coverLetter.trim() ? `\n\n${coverLetter.trim()}` : ''}`;
 
       await api.submitApplication({
         vacancyId: vacancy.id,
@@ -97,17 +96,11 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
         applicantEmail,
         applicantPhone,
         department: effectiveDepartment,
-        expectedSalary,
-        isSalaryNegotiable,
-        salaryNegotiationPreference,
-        currentSalary: currentSalary || undefined,
-        noticePeriod,
-        yearsOfExperience: experienceYears,
+        expectedSalary: expectedSalary.trim() || undefined,
+        yearsOfExperience: experienceYears.trim() || undefined,
         educationLevel,
-        employmentStatus,
         coverLetter: fullCoverLetter,
         portfolioUrl,
-        linkedinUrl,
         documents: documents.length > 0 ? documents : [
           {
             documentType: 'Resume / CV',
@@ -281,21 +274,16 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Current City in Ethiopia
               </label>
-              <select
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
-              >
-                <option value="Addis Ababa">Addis Ababa</option>
-                <option value="Hawassa">Hawassa</option>
-                <option value="Bahir Dar">Bahir Dar</option>
-                <option value="Dire Dawa">Dire Dawa</option>
-                <option value="Adama / Nazret">Adama / Nazret</option>
-                <option value="Bishoftu">Bishoftu</option>
-                <option value="Mekelle">Mekelle</option>
-                <option value="Jimma">Jimma</option>
-                <option value="Other Ethiopia">Other City</option>
-              </select>
+              <div className="relative">
+                <MapPin className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="e.g. Addis Ababa, Hawassa, Jimma"
+                  className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
             </div>
 
             <div>
@@ -316,135 +304,42 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
             </div>
           </div>
 
+          {/* Optional Manual Entry: Experience & Expected Salary */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Relevant Experience
-              </label>
-              <select
-                value={experienceYears}
-                onChange={(e) => setExperienceYears(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
-              >
-                <option value="Entry Level (0-1 year)">Entry Level / Fresh Graduate (0-1 year)</option>
-                <option value="1-3 years">1 - 3 years</option>
-                <option value="3-5 years">3 - 5 years</option>
-                <option value="5-8 years">5 - 8 years</option>
-                <option value="8+ years">8+ years</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                LinkedIn / Telegram / Portfolio (Optional)
+                Relevant Experience (Optional)
               </label>
               <input
                 type="text"
-                value={linkedinUrl}
-                onChange={(e) => setLinkedinUrl(e.target.value)}
-                placeholder="https://linkedin.com/in/... or @telegram"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+                value={experienceYears}
+                onChange={(e) => setExperienceYears(e.target.value)}
+                placeholder="e.g. 3 years, Fresh Graduate"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
               />
             </div>
-          </div>
 
-          {/* Salary & Negotiations Section */}
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <label className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                <DollarSign className="h-4 w-4 text-emerald-700" />
-                Expected Salary & Negotiations / የሚጠበቅ ደመወዝ እና ድርድር *
-              </label>
-              {vacancy.salaryRange && (
-                <span className="rounded-md bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
-                  Vacancy Budget: {vacancy.salaryRange}
-                </span>
-              )}
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Expected Monthly Salary (ETB) *
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="flex items-center gap-1 text-xs font-semibold text-slate-700">
+                  <DollarSign className="h-3.5 w-3.5 text-emerald-700" />
+                  Expected Monthly Salary (Optional)
                 </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-2 text-xs font-bold text-emerald-700">ETB</span>
-                  <input
-                    type="text"
-                    required
-                    value={expectedSalary}
-                    onChange={(e) => setExpectedSalary(e.target.value)}
-                    placeholder="e.g. 50,000 ETB / month"
-                    className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-12 pr-3 text-xs font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none"
-                  />
-                </div>
+                {vacancy.salaryRange && (
+                  <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800 truncate max-w-[160px]" title={`Vacancy Budget: ${vacancy.salaryRange}`}>
+                    Budget: {vacancy.salaryRange}
+                  </span>
+                )}
               </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Salary Negotiability / የደመወዝ ድርድር *
-                </label>
-                <select
-                  value={salaryNegotiationPreference}
-                  onChange={(e) => {
-                    setSalaryNegotiationPreference(e.target.value);
-                    setIsSalaryNegotiable(!e.target.value.includes('Non-negotiable'));
-                  }}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none"
-                >
-                  <option value="Negotiable (ክፍት ነው)">Negotiable (ደመወዝ በስምምነት ክፍት ነው)</option>
-                  <option value="Open to discussion (ከጥቅማጥቅም ጋር)">Open to discussion with allowances & benefits</option>
-                  <option value="Non-negotiable (የማይቀየር)">Non-negotiable (Fixed minimum expectation)</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3 pt-1">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Earliest Start Date / Notice Period *
-                </label>
-                <select
-                  value={noticePeriod}
-                  onChange={(e) => setNoticePeriod(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
-                >
-                  <option value="Immediate">Immediate Start</option>
-                  <option value="1 Week">Within 1 Week</option>
-                  <option value="2 Weeks">Within 2 Weeks</option>
-                  <option value="1 Month">1 Month Notice</option>
-                  <option value="2 Months">2 Months Notice</option>
-                  <option value="Negotiable">Negotiable Notice</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Current Salary (Optional)
-                </label>
+              <div className="relative">
+                <span className="absolute left-3 top-2 text-xs font-bold text-emerald-700">ETB</span>
                 <input
                   type="text"
-                  value={currentSalary}
-                  onChange={(e) => setCurrentSalary(e.target.value)}
-                  placeholder="e.g. 40,000 ETB"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  value={expectedSalary}
+                  onChange={(e) => setExpectedSalary(e.target.value)}
+                  placeholder="e.g. 55,000 ETB / month"
+                  className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-12 pr-3 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
                 />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Current Employment Status
-                </label>
-                <select
-                  value={employmentStatus}
-                  onChange={(e) => setEmploymentStatus(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
-                >
-                  <option value="Employed (Exploring new roles)">Employed (Exploring new roles)</option>
-                  <option value="Unemployed (Ready immediately)">Unemployed (Available immediately)</option>
-                  <option value="Recent Graduate">Recent Graduate / Student</option>
-                  <option value="Freelancer / Contractor">Freelancer / Independent Contractor</option>
-                </select>
               </div>
             </div>
           </div>

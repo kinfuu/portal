@@ -25,7 +25,8 @@ import {
   Home,
   Phone,
   Menu,
-  X
+  X,
+  BookOpen
 } from 'lucide-react';
 
 export default function App() {
@@ -102,166 +103,135 @@ export default function App() {
       currentUser.role === 'hr_admin' ||
       currentUser.role === 'hr_employee');
 
-  // Helper for role badge display
-  const renderRoleBadge = (role: string) => {
+  // Helper for clean plain-text role label
+  const getRoleLabel = (role: string) => {
     switch (role) {
       case 'system_admin':
-        return (
-          <span className="flex items-center gap-1 rounded-md bg-purple-900/60 px-2 py-0.5 text-[10px] font-bold text-purple-200 border border-purple-400/30">
-            <Shield className="h-3 w-3 text-purple-300" />
-            System Administrator
-          </span>
-        );
+        return 'System Administrator';
       case 'hr_admin':
-        return (
-          <span className="flex items-center gap-1 rounded-md bg-blue-900/60 px-2 py-0.5 text-[10px] font-bold text-blue-200 border border-blue-400/30">
-            <Building2 className="h-3 w-3 text-blue-300" />
-            HR Admin (Director)
-          </span>
-        );
+        return 'HR Director';
       case 'hr_employee':
-        return (
-          <span className="flex items-center gap-1 rounded-md bg-teal-900/60 px-2 py-0.5 text-[10px] font-bold text-teal-200 border border-teal-400/30">
-            <UserCheck className="h-3 w-3 text-teal-300" />
-            HR Employee (Officer)
-          </span>
-        );
+        return 'HR Officer';
       default:
-        return (
-          <span className="flex items-center gap-1 rounded-md bg-emerald-800/80 px-2 py-0.5 text-[10px] font-bold text-emerald-100 border border-emerald-500/30">
-            Job Applicant
-          </span>
-        );
+        return 'Applicant';
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-800 flex flex-col">
-      {/* Top Header - Green Background */}
-      <header className="sticky top-0 z-40 border-b border-emerald-800 bg-emerald-700 text-white shadow-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
-          {/* Logo & Brand: Vacancy */}
-          <div
+    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 flex flex-col">
+      {/* Clean 3-Zone Top Navigation Bar */}
+      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6">
+          {/* Zone 1: Brand Wordmark */}
+          <button
+            type="button"
             onClick={handleGoHome}
-            className="flex items-center gap-3 cursor-pointer select-none"
+            className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus:outline-none"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-emerald-700 shadow-md">
-              <Briefcase className="h-6 w-6 text-emerald-700" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xl font-black tracking-tight text-white">
-                  Vacancy
-                </span>
-              </div>
-              <p className="text-[11px] text-emerald-100 hidden sm:block">
-                Enterprise Talent Acquisition & Recruitment
-              </p>
-            </div>
-          </div>
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-800 text-white">
+              <Briefcase className="h-4 w-4" />
+            </span>
+            <span className="text-lg font-extrabold tracking-tight text-slate-900">
+              Vacancy
+            </span>
+          </button>
 
-          {/* Desktop Navigation Links */}
-          <nav className="hidden md:flex items-center gap-1 lg:gap-2 text-xs font-semibold">
+          {/* Zone 2: Clean Single-Line Text Navigation */}
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
             <button
               onClick={handleGoHome}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-2 transition ${
+              className={`relative py-5 whitespace-nowrap shrink-0 transition-colors ${
                 activePage === 'home'
-                  ? 'bg-emerald-800 text-white shadow-xs'
-                  : 'text-emerald-50 hover:bg-emerald-600 hover:text-white'
+                  ? 'text-emerald-800 font-semibold'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Home className="h-4 w-4" />
-              <span>Home</span>
+              Home
+              {activePage === 'home' && (
+                <span className="absolute inset-x-0 bottom-0 h-0.5 bg-emerald-800" />
+              )}
             </button>
 
             <button
               onClick={handleGoVacancies}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-2 transition ${
+              className={`relative py-5 whitespace-nowrap shrink-0 transition-colors ${
                 activePage === 'vacancies'
-                  ? 'bg-emerald-800 text-white shadow-xs'
-                  : 'text-emerald-50 hover:bg-emerald-600 hover:text-white'
+                  ? 'text-emerald-800 font-semibold'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Briefcase className="h-4 w-4" />
-              <span>Vacancies</span>
+              {currentUser?.role === 'applicant' ? 'My Application & Exam' : 'Vacancies'}
+              {activePage === 'vacancies' && (
+                <span className="absolute inset-x-0 bottom-0 h-0.5 bg-emerald-800" />
+              )}
             </button>
+
+            {isStaff && (
+              <button
+                onClick={() => setActivePage('console')}
+                className={`relative py-5 whitespace-nowrap shrink-0 transition-colors ${
+                  activePage === 'console'
+                    ? 'text-emerald-800 font-semibold'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Console
+                {activePage === 'console' && (
+                  <span className="absolute inset-x-0 bottom-0 h-0.5 bg-emerald-800" />
+                )}
+              </button>
+            )}
 
             <button
               onClick={() => setShowContactModal(true)}
-              className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-emerald-50 hover:bg-emerald-600 hover:text-white transition"
+              className="py-5 text-slate-600 hover:text-slate-900 whitespace-nowrap shrink-0 transition-colors"
             >
-              <Phone className="h-4 w-4" />
-              <span>Contact Us</span>
+              Contact
             </button>
           </nav>
 
-          {/* User Status & Action Buttons */}
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* If Staff user is on public pages, show Console button */}
-            {isStaff && activePage !== 'console' && (
-              <button
-                onClick={() => setActivePage('console')}
-                className="flex items-center gap-1.5 rounded-xl bg-emerald-900/90 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-950 transition border border-emerald-600/50"
-              >
-                <LayoutDashboard className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Admin Console</span>
-                <span className="sm:hidden">Console</span>
-              </button>
-            )}
-
-            {/* If Staff user is on Console, provide button to view Home or Vacancies */}
-            {isStaff && activePage === 'console' && (
-              <button
-                onClick={handleGoVacancies}
-                className="flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25 transition border border-white/20"
-              >
-                <Eye className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">View Public Portal</span>
-                <span className="sm:hidden">Portal</span>
-              </button>
-            )}
-
+          {/* Zone 3: Primary Action / Account */}
+          <div className="flex items-center gap-3 shrink-0">
             {currentUser ? (
-              <div className="flex items-center gap-3 border-l border-emerald-600 pl-3">
-                <div className="hidden sm:block text-right">
-                  <div className="text-xs font-bold text-white truncate max-w-[170px]">
+              <div className="flex items-center gap-3">
+                <div className="hidden sm:block text-right leading-tight">
+                  <div className="text-xs font-semibold text-slate-900 truncate max-w-[160px]">
                     {currentUser.fullName}
                   </div>
-                  <div className="mt-0.5 flex justify-end">
-                    {renderRoleBadge(currentUser.role)}
+                  <div className="text-[11px] text-slate-500">
+                    {getRoleLabel(currentUser.role)}
                   </div>
                 </div>
                 <button
                   onClick={handleLogout}
-                  className="rounded-xl p-2 text-emerald-200 hover:bg-emerald-600 hover:text-white transition"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition whitespace-nowrap shrink-0"
                   title="Sign Out"
                 >
-                  <LogOut className="h-4 w-4" />
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Sign Out</span>
                 </button>
               </div>
             ) : (
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => handleOpenAuth(undefined, 'register')}
-                  className="hidden sm:flex items-center gap-1.5 rounded-xl bg-white/15 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/25 transition border border-white/20"
+                  className="hidden sm:inline-flex items-center rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:text-slate-900 transition whitespace-nowrap shrink-0"
                 >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  <span>Create Account</span>
+                  Create Account
                 </button>
                 <button
                   onClick={() => handleOpenAuth(undefined, 'login')}
-                  className="flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-emerald-800 shadow-sm hover:bg-emerald-50 transition"
+                  className="inline-flex items-center rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 transition whitespace-nowrap shrink-0"
                 >
-                  <LogIn className="h-3.5 w-3.5" />
-                  <span>Sign In</span>
+                  Sign In
                 </button>
               </div>
             )}
 
-            {/* Mobile Hamburger Menu Button */}
+            {/* Mobile Menu Button */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden rounded-xl border border-emerald-600 p-2 text-white hover:bg-emerald-600"
+              className="md:hidden rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-100"
               aria-label="Toggle Menu"
             >
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -271,11 +241,11 @@ export default function App() {
 
         {/* Mobile Dropdown Menu */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-emerald-800 bg-emerald-800 px-4 py-3 space-y-2 text-xs font-semibold text-white">
+          <div className="md:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-1 text-sm font-medium text-slate-700 shadow-sm">
             <button
               onClick={handleGoHome}
-              className={`flex w-full items-center gap-2.5 rounded-lg p-2.5 transition ${
-                activePage === 'home' ? 'bg-emerald-700' : 'hover:bg-emerald-700/60'
+              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 transition ${
+                activePage === 'home' ? 'bg-emerald-50 text-emerald-900 font-semibold' : 'hover:bg-slate-50'
               }`}
             >
               <Home className="h-4 w-4" />
@@ -284,23 +254,21 @@ export default function App() {
 
             <button
               onClick={handleGoVacancies}
-              className={`flex w-full items-center gap-2.5 rounded-lg p-2.5 transition ${
-                activePage === 'vacancies' ? 'bg-emerald-700' : 'hover:bg-emerald-700/60'
+              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 transition ${
+                activePage === 'vacancies' ? 'bg-emerald-50 text-emerald-900 font-semibold' : 'hover:bg-slate-50'
               }`}
             >
-              <Briefcase className="h-4 w-4" />
-              <span>Vacancies</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setShowContactModal(true);
-                setMobileMenuOpen(false);
-              }}
-              className="flex w-full items-center gap-2.5 rounded-lg p-2.5 hover:bg-emerald-700/60 transition"
-            >
-              <Phone className="h-4 w-4" />
-              <span>Contact Us</span>
+              {currentUser?.role === 'applicant' ? (
+                <>
+                  <BookOpen className="h-4 w-4" />
+                  <span>My Application & Exam</span>
+                </>
+              ) : (
+                <>
+                  <Briefcase className="h-4 w-4" />
+                  <span>Vacancies</span>
+                </>
+              )}
             </button>
 
             {isStaff && (
@@ -309,25 +277,38 @@ export default function App() {
                   setActivePage('console');
                   setMobileMenuOpen(false);
                 }}
-                className="flex w-full items-center gap-2.5 rounded-lg p-2.5 bg-emerald-900 font-bold"
+                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 transition ${
+                  activePage === 'console' ? 'bg-emerald-50 text-emerald-900 font-semibold' : 'hover:bg-slate-50'
+                }`}
               >
                 <LayoutDashboard className="h-4 w-4" />
-                <span>Admin Console</span>
+                <span>Console</span>
               </button>
             )}
 
+            <button
+              onClick={() => {
+                setShowContactModal(true);
+                setMobileMenuOpen(false);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-slate-50 transition"
+            >
+              <Phone className="h-4 w-4" />
+              <span>Contact</span>
+            </button>
+
             {!currentUser && (
-              <div className="pt-2 border-t border-emerald-700 flex flex-col gap-2">
+              <div className="pt-2 mt-2 border-t border-slate-100 flex flex-col gap-2">
                 <button
                   onClick={() => handleOpenAuth(undefined, 'login')}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-white py-2.5 font-bold text-emerald-800 shadow-sm"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-800 py-2.5 text-xs font-semibold text-white"
                 >
                   <LogIn className="h-4 w-4" />
                   <span>Sign In</span>
                 </button>
                 <button
                   onClick={() => handleOpenAuth(undefined, 'register')}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/30 py-2.5 font-bold text-white hover:bg-emerald-700"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   <UserPlus className="h-4 w-4" />
                   <span>Create Account</span>
@@ -339,12 +320,10 @@ export default function App() {
       </header>
 
       {/* Main Content Area */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
-        {/* 1. Home Page: ONLY describes the company */}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
         {activePage === 'home' ? (
           <CompanyHomePage onExploreVacancies={handleGoVacancies} />
         ) : activePage === 'console' && isStaff ? (
-          /* Staff Console */
           currentUser?.role === 'system_admin' ? (
             <SystemAdminDashboard
               currentUser={currentUser}
@@ -359,7 +338,6 @@ export default function App() {
             />
           )
         ) : (
-          /* 2. Vacancies / Public Portal */
           <CandidatePortal
             currentUser={currentUser}
             onOpenAuth={(vac, mode) => handleOpenAuth(vac, mode)}
@@ -369,10 +347,10 @@ export default function App() {
         )}
       </main>
 
-      {/* Footer: Only "All right reserved and devloped by kinfu tura" */}
-      <footer className="border-t border-slate-200 bg-white py-5 text-center text-xs text-slate-600">
+      {/* Clean Minimal Footer */}
+      <footer className="border-t border-slate-200 bg-white py-5 text-center text-xs text-slate-500">
         <div className="mx-auto max-w-7xl px-4">
-          <p>All right reserved and devloped by kinfu tura</p>
+          <p>All rights reserved · Developed by Kinfu Tura</p>
         </div>
       </footer>
 

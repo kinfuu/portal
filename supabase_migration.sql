@@ -1,5 +1,6 @@
 -- ============================================================================
 -- ETHIOJOBS / TALENTFLOW - SUPABASE DATABASE MIGRATION SCRIPT
+-- AUTO-INCREMENTING PRIMARY KEYS (Clean 1, 2, 3... to positive infinity)
 -- ============================================================================
 -- Run this entire script in your Supabase Dashboard:
 -- 1. Go to https://supabase.com/dashboard -> select your project
@@ -7,23 +8,23 @@
 -- 3. Click "New query", paste this file, and click "Run" (Cmd+Enter / Ctrl+Enter)
 -- ============================================================================
 
--- 1. Enable required extensions (pgcrypto for UUIDs)
+-- 1. Enable required extensions
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
--- 2. Clean teardown (optional: uncomment if resetting existing tables)
--- DROP TABLE IF EXISTS application_timeline CASCADE;
--- DROP TABLE IF EXISTS documents CASCADE;
--- DROP TABLE IF EXISTS applications CASCADE;
--- DROP TABLE IF EXISTS vacancies CASCADE;
--- DROP TABLE IF EXISTS users CASCADE;
+-- 2. Clean teardown to apply auto-increment integer primary keys
+DROP TABLE IF EXISTS application_timeline CASCADE;
+DROP TABLE IF EXISTS documents CASCADE;
+DROP TABLE IF EXISTS applications CASCADE;
+DROP TABLE IF EXISTS vacancies CASCADE;
+DROP TABLE IF EXISTS users CASCADE;
 
 -- ============================================================================
--- 3. CREATE CORE TABLES
+-- 3. CREATE CORE TABLES (With BIGSERIAL Primary Keys: 1, 2, 3, 4, 5...)
 -- ============================================================================
 
--- Table 1: Users (RBAC & Authentication)
-CREATE TABLE IF NOT EXISTS users (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+-- Table 1: Users (RBAC & Authentication) - IDs: 1, 2, 3, 4, 5...
+CREATE TABLE users (
+  id BIGSERIAL PRIMARY KEY,
   email VARCHAR(255) NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   full_name VARCHAR(255) NOT NULL,
@@ -32,9 +33,9 @@ CREATE TABLE IF NOT EXISTS users (
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
 );
 
--- Table 2: Vacancies (Job Postings with Sequential ID & Salary Preferences)
-CREATE TABLE IF NOT EXISTS vacancies (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+-- Table 2: Vacancies (Job Postings) - IDs: 1, 2, 3...
+CREATE TABLE vacancies (
+  id BIGSERIAL PRIMARY KEY,
   seq_number INTEGER,
   job_code VARCHAR(50) UNIQUE,
   title VARCHAR(255) NOT NULL,
@@ -54,16 +55,16 @@ CREATE TABLE IF NOT EXISTS vacancies (
   required_documents TEXT NOT NULL DEFAULT 'Resume / CV, Academic Degree',
   deadline TIMESTAMP WITH TIME ZONE,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
-  created_by UUID REFERENCES users(id) ON DELETE SET NULL
+  created_by BIGINT REFERENCES users(id) ON DELETE SET NULL
 );
 
--- Table 3: Applications (Candidates with Sequential ID & Salary Expectations)
-CREATE TABLE IF NOT EXISTS applications (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+-- Table 3: Applications (Candidates) - IDs: 1, 2, 3...
+CREATE TABLE applications (
+  id BIGSERIAL PRIMARY KEY,
   seq_number INTEGER,
   app_code VARCHAR(50) UNIQUE,
-  vacancy_id UUID REFERENCES vacancies(id) ON DELETE CASCADE NOT NULL,
-  applicant_id UUID REFERENCES users(id) ON DELETE CASCADE NOT NULL,
+  vacancy_id BIGINT REFERENCES vacancies(id) ON DELETE CASCADE NOT NULL,
+  applicant_id BIGINT REFERENCES users(id) ON DELETE CASCADE NOT NULL,
   applicant_name VARCHAR(255) NOT NULL,
   applicant_email VARCHAR(255) NOT NULL,
   applicant_phone VARCHAR(50) NOT NULL,
@@ -89,10 +90,10 @@ CREATE TABLE IF NOT EXISTS applications (
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
 );
 
--- Table 4: Candidate Documents (Credential Verification & Storage)
-CREATE TABLE IF NOT EXISTS documents (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  application_id UUID REFERENCES applications(id) ON DELETE CASCADE NOT NULL,
+-- Table 4: Candidate Documents (Credentials) - IDs: 1, 2, 3...
+CREATE TABLE documents (
+  id BIGSERIAL PRIMARY KEY,
+  application_id BIGINT REFERENCES applications(id) ON DELETE CASCADE NOT NULL,
   document_type VARCHAR(100) NOT NULL,
   file_name VARCHAR(255) NOT NULL,
   file_size INTEGER NOT NULL,
@@ -101,16 +102,16 @@ CREATE TABLE IF NOT EXISTS documents (
   status VARCHAR(50) NOT NULL DEFAULT 'Pending',
   automated_check_status VARCHAR(50) NOT NULL DEFAULT 'Passed',
   automated_check_details TEXT,
-  verified_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  verified_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
   verification_comment TEXT,
   verified_at TIMESTAMP WITH TIME ZONE,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
 );
 
--- Table 5: Application Timeline (Audit & Progress History)
-CREATE TABLE IF NOT EXISTS application_timeline (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  application_id UUID REFERENCES applications(id) ON DELETE CASCADE NOT NULL,
+-- Table 5: Application Timeline (Audit Logs) - IDs: 1, 2, 3...
+CREATE TABLE application_timeline (
+  id BIGSERIAL PRIMARY KEY,
+  application_id BIGINT REFERENCES applications(id) ON DELETE CASCADE NOT NULL,
   status VARCHAR(100) NOT NULL,
   actor_name VARCHAR(255) NOT NULL,
   comment TEXT,
@@ -121,18 +122,15 @@ CREATE TABLE IF NOT EXISTS application_timeline (
 -- 4. SEQUENTIAL NUMBERING TRIGGERS (VAC-01, APP-01, etc.)
 -- ============================================================================
 
--- Function: Auto-assign sequence for vacancies
+-- Auto-assign sequence for vacancies based on integer primary key ID
 CREATE OR REPLACE FUNCTION set_vacancy_sequential_code()
 RETURNS TRIGGER AS $$
-DECLARE
-  next_seq INTEGER;
 BEGIN
   IF NEW.seq_number IS NULL THEN
-    SELECT COALESCE(MAX(seq_number), 0) + 1 INTO next_seq FROM vacancies;
-    NEW.seq_number := next_seq;
+    NEW.seq_number := NEW.id;
   END IF;
   IF NEW.job_code IS NULL OR NEW.job_code = '' THEN
-    NEW.job_code := 'VAC-' || LPAD(NEW.seq_number::text, 2, '0');
+    NEW.job_code := 'VAC-' || LPAD(COALESCE(NEW.seq_number, NEW.id, 1)::text, 2, '0');
   END IF;
   RETURN NEW;
 END;
@@ -144,18 +142,15 @@ BEFORE INSERT ON vacancies
 FOR EACH ROW
 EXECUTE FUNCTION set_vacancy_sequential_code();
 
--- Function: Auto-assign sequence for applications
+-- Auto-assign sequence for applications based on integer primary key ID
 CREATE OR REPLACE FUNCTION set_application_sequential_code()
 RETURNS TRIGGER AS $$
-DECLARE
-  next_seq INTEGER;
 BEGIN
   IF NEW.seq_number IS NULL THEN
-    SELECT COALESCE(MAX(seq_number), 0) + 1 INTO next_seq FROM applications;
-    NEW.seq_number := next_seq;
+    NEW.seq_number := NEW.id;
   END IF;
   IF NEW.app_code IS NULL OR NEW.app_code = '' THEN
-    NEW.app_code := 'APP-' || LPAD(NEW.seq_number::text, 2, '0');
+    NEW.app_code := 'APP-' || LPAD(COALESCE(NEW.seq_number, NEW.id, 1)::text, 2, '0');
   END IF;
   RETURN NEW;
 END;
@@ -179,33 +174,30 @@ CREATE INDEX IF NOT EXISTS idx_documents_app ON documents(application_id);
 CREATE INDEX IF NOT EXISTS idx_timeline_app ON application_timeline(application_id);
 
 -- ============================================================================
--- 6. SEED DATA (Standard Accounts, Vacancies & Applications)
+-- 6. SEED DATA (Clean Primary Keys: 1, 2, 3, 4, 5...)
 -- ============================================================================
 
--- Standard Pre-hashed Passwords:
--- 'admin123'    -> $2a$10$wN1JtE82b6eWzV2B7/f.3OqI4Q6ZzJgZ4k2Y2A1p0dE8F3c6rV7zG
--- 'hr123'       -> $2a$10$Q7wI5b8K0R1fJz9x.6yPzeqR4w8U1h9a6E5s4K3L2M1N0O9P8Q7R6
--- 'yobsan123'   -> $2a$10$4.q1gQvGzE/V.2FvT9f8O.1y1H6tXqZ2M5wJ8kP9aR0sD1f2G3h4I
-
--- 6.1 Demo Accounts
+-- 6.1 Users (ID starts at 1, increasing order up to positive infinity)
 INSERT INTO users (id, email, password_hash, full_name, role)
 VALUES
-  ('10000000-0000-0000-0000-000000000001', 'admin@ethiojobs.et', '$2a$10$8K1p/a0dL1mXUe7YFvP4Ce9MvTj4L6k4GvD1oK8Y3Z1uE9wR5k6qa', 'Abebe Kebede (System Administrator)', 'system_admin'),
-  ('10000000-0000-0000-0000-000000000002', 'hr@ethiojobs.et', '$2a$10$8K1p/a0dL1mXUe7YFvP4Ce9MvTj4L6k4GvD1oK8Y3Z1uE9wR5k6qa', 'Aster Mengistu (HR Director)', 'hr_admin'),
-  ('10000000-0000-0000-0000-000000000003', 'hrs@ethiojobs.et', '$2a$10$8K1p/a0dL1mXUe7YFvP4Ce9MvTj4L6k4GvD1oK8Y3Z1uE9wR5k6qa', 'Dawit Tadesse (HR Recruitment Officer)', 'hr_employee'),
-  ('10000000-0000-0000-0000-000000000004', 'yobsan@ethiojobs.et', '$2a$10$8K1p/a0dL1mXUe7YFvP4Ce9MvTj4L6k4GvD1oK8Y3Z1uE9wR5k6qa', 'Yobsan Bekele', 'applicant'),
-  ('10000000-0000-0000-0000-000000000005', 'yobsan46@gmail.com', '$2a$10$8K1p/a0dL1mXUe7YFvP4Ce9MvTj4L6k4GvD1oK8Y3Z1uE9wR5k6qa', 'Yobsan Tura (Lead Admin)', 'system_admin')
-ON CONFLICT (email) DO UPDATE
-SET role = EXCLUDED.role, full_name = EXCLUDED.full_name;
+  (1, 'admin@ethiojobs.et', '$2a$10$8K1p/a0dL1mXUe7YFvP4Ce9MvTj4L6k4GvD1oK8Y3Z1uE9wR5k6qa', 'Abebe Kebede (System Administrator)', 'system_admin'),
+  (2, 'hr@ethiojobs.et', '$2a$10$8K1p/a0dL1mXUe7YFvP4Ce9MvTj4L6k4GvD1oK8Y3Z1uE9wR5k6qa', 'Aster Mengistu (HR Director)', 'hr_admin'),
+  (3, 'hrs@ethiojobs.et', '$2a$10$8K1p/a0dL1mXUe7YFvP4Ce9MvTj4L6k4GvD1oK8Y3Z1uE9wR5k6qa', 'Dawit Tadesse (HR Recruitment Officer)', 'hr_employee'),
+  (4, 'yobsan@ethiojobs.et', '$2a$10$8K1p/a0dL1mXUe7YFvP4Ce9MvTj4L6k4GvD1oK8Y3Z1uE9wR5k6qa', 'Yobsan Bekele', 'applicant'),
+  (5, 'yobsan46@gmail.com', '$2a$10$8K1p/a0dL1mXUe7YFvP4Ce9MvTj4L6k4GvD1oK8Y3Z1uE9wR5k6qa', 'Yobsan Tura (Lead Admin)', 'system_admin')
+ON CONFLICT (id) DO NOTHING;
 
--- 6.2 Vacancies with sequential codes, salary and negotiation terms
+-- Synchronize sequence to 5 so the next user registered gets ID 6
+SELECT setval('users_id_seq', (SELECT COALESCE(MAX(id), 1) FROM users));
+
+-- 6.2 Vacancies (ID starts at 1, 2, 3...)
 INSERT INTO vacancies (
   id, seq_number, job_code, title, department, location, type, experience_level,
   salary_range, min_salary, max_salary, currency, is_negotiable, negotiation_notes,
   description, requirements, status, required_documents, deadline, created_by
 ) VALUES
   (
-    '20000000-0000-0000-0000-000000000001',
+    1,
     1,
     'VAC-01',
     'Full Stack Software Engineer',
@@ -224,10 +216,10 @@ INSERT INTO vacancies (
     'Open',
     'Resume / CV, Academic Degree',
     NOW() + INTERVAL '30 days',
-    '10000000-0000-0000-0000-000000000002'
+    2
   ),
   (
-    '20000000-0000-0000-0000-000000000002',
+    2,
     2,
     'VAC-02',
     'Senior Accountant & Financial Analyst',
@@ -246,10 +238,10 @@ INSERT INTO vacancies (
     'Open',
     'Resume / CV, Degree / ACCA Certificate',
     NOW() + INTERVAL '25 days',
-    '10000000-0000-0000-0000-000000000002'
+    2
   ),
   (
-    '20000000-0000-0000-0000-000000000003',
+    3,
     3,
     'VAC-03',
     'Project Coordinator (Youth & Digital Skills)',
@@ -268,11 +260,14 @@ INSERT INTO vacancies (
     'Open',
     'Resume / CV, Relevant Certificates',
     NOW() + INTERVAL '40 days',
-    '10000000-0000-0000-0000-000000000002'
+    2
   )
 ON CONFLICT (id) DO NOTHING;
 
--- 6.3 Demo Application
+-- Synchronize vacancy sequence to 3 so the next vacancy created gets ID 4
+SELECT setval('vacancies_id_seq', (SELECT COALESCE(MAX(id), 1) FROM vacancies));
+
+-- 6.3 Demo Application (ID starts at 1)
 INSERT INTO applications (
   id, seq_number, app_code, vacancy_id, applicant_id, applicant_name, applicant_email,
   applicant_phone, department, expected_salary, is_salary_negotiable, salary_negotiation_preference,
@@ -280,11 +275,11 @@ INSERT INTO applications (
   cover_letter, portfolio_url, linkedin_url, status, verification_status, verification_score,
   recruiter_notes, recruiter_rating
 ) VALUES (
-  '30000000-0000-0000-0000-000000000001',
+  1,
   1,
   'APP-01',
-  '20000000-0000-0000-0000-000000000001',
-  '10000000-0000-0000-0000-000000000004',
+  1,
+  4,
   'Yobsan Bekele',
   'yobsan@ethiojobs.et',
   '+251 91 123 4567',
@@ -307,14 +302,17 @@ INSERT INTO applications (
   5
 ) ON CONFLICT (id) DO NOTHING;
 
--- 6.4 Sample Candidate Document
+-- Synchronize application sequence to 1 so next application gets ID 2
+SELECT setval('applications_id_seq', (SELECT COALESCE(MAX(id), 1) FROM applications));
+
+-- 6.4 Sample Candidate Document (ID starts at 1)
 INSERT INTO documents (
   id, application_id, document_type, file_name, file_size, mime_type,
   file_data, status, automated_check_status, automated_check_details, verified_by,
   verification_comment, verified_at
 ) VALUES (
-  '40000000-0000-0000-0000-000000000001',
-  '30000000-0000-0000-0000-000000000001',
+  1,
+  1,
   'Resume / CV',
   'Yobsan_Bekele_CV.pdf',
   24500,
@@ -323,46 +321,34 @@ INSERT INTO documents (
   'Verified',
   'Passed',
   '{"authenticityScore":96,"status":"Passed","summary":"Validated PDF header, verified candidate identity with AAU CS degree.","recommendation":"Approve"}',
-  '10000000-0000-0000-0000-000000000002',
+  2,
   'CV verified and confirmed with candidate portfolio.',
   NOW()
 ) ON CONFLICT (id) DO NOTHING;
 
--- 6.5 Application Timeline Event
+-- Synchronize document sequence to 1 so next document gets ID 2
+SELECT setval('documents_id_seq', (SELECT COALESCE(MAX(id), 1) FROM documents));
+
+-- 6.5 Application Timeline Events (ID starts at 1, 2...)
 INSERT INTO application_timeline (
   id, application_id, status, actor_name, comment
 ) VALUES
-  ('50000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'Submitted', 'Yobsan Bekele', 'Application submitted with resume and salary expectations.'),
-  ('50000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000001', 'Under Review', 'Aster Mengistu (HR Director)', 'Automated document authenticity check passed with 95% verification score.')
+  (1, 1, 'Submitted', 'Yobsan Bekele', 'Application submitted with resume and salary expectations.'),
+  (2, 1, 'Under Review', 'Aster Mengistu (HR Director)', 'Automated document authenticity check passed with 95% verification score.')
 ON CONFLICT (id) DO NOTHING;
 
--- ============================================================================
--- 7. ROW LEVEL SECURITY (RLS) POLICIES (Supabase Best Practices)
--- ============================================================================
--- If you access Supabase directly from backend Node.js via `pg.Pool` or Drizzle with
--- your database connection URI (DATABASE_URL), connection uses the `postgres` role
--- which bypasses RLS automatically.
---
--- If you wish to enable Supabase Public / Anonymous Client RLS, uncomment below:
--- ALTER TABLE users ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE vacancies ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE applications ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE application_timeline ENABLE ROW LEVEL SECURITY;
-
--- Allow public read of active vacancies:
--- CREATE POLICY "Public active vacancies are viewable by everyone" ON vacancies
--- FOR SELECT USING (status = 'Open');
+-- Synchronize timeline sequence to 2 so next event gets ID 3
+SELECT setval('application_timeline_id_seq', (SELECT COALESCE(MAX(id), 1) FROM application_timeline));
 
 -- ============================================================================
--- VERIFICATION QUERY
+-- 7. VERIFICATION QUERY (Confirms IDs: 1, 2, 3, 4, 5...)
 -- ============================================================================
-SELECT 'users' as table_name, count(*) as total_rows FROM users
+SELECT 'users' as table_name, count(*) as total_rows, min(id) as first_id, max(id) as last_id FROM users
 UNION ALL
-SELECT 'vacancies', count(*) FROM vacancies
+SELECT 'vacancies', count(*), min(id), max(id) FROM vacancies
 UNION ALL
-SELECT 'applications', count(*) FROM applications
+SELECT 'applications', count(*), min(id), max(id) FROM applications
 UNION ALL
-SELECT 'documents', count(*) FROM documents
+SELECT 'documents', count(*), min(id), max(id) FROM documents
 UNION ALL
-SELECT 'application_timeline', count(*) FROM application_timeline;
+SELECT 'application_timeline', count(*), min(id), max(id) FROM application_timeline;

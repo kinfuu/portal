@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { api, setAuthToken, setStoredUser } from '../api';
 import { User, Vacancy } from '../types';
-import { Lock, Mail, User as UserIcon, Briefcase, CheckCircle2, ShieldCheck, ChevronDown, ChevronUp, Eye, EyeOff, Zap, Shield, Building2, UserCheck } from 'lucide-react';
+import { Lock, Mail, User as UserIcon, Briefcase, CheckCircle2, ChevronDown, ChevronUp, Eye, EyeOff } from 'lucide-react';
 
 interface AuthModalProps {
   onSuccess: (user: User, pendingVacancy?: Vacancy | null) => void;
@@ -24,7 +24,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
-  const [showCredentialsHelper, setShowCredentialsHelper] = useState(true);
+  const [showCredentialsHelper, setShowCredentialsHelper] = useState(false);
 
   const handleDirectLogin = async (loginEmail: string, loginPass: string) => {
     setEmail(loginEmail);
@@ -78,7 +78,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setPassword('');
       }
     } catch (err: any) {
-      setError(err.message || 'Authentication failed. Please verify your credentials or use the quick login buttons below.');
+      setError(err.message || 'Authentication failed. Please check your email and password.');
     } finally {
       setLoading(false);
     }
@@ -96,26 +96,27 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
       <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl transition-all">
         {/* Header */}
-        <div className="bg-emerald-800 px-6 py-5 text-white">
+        <div className="border-b border-slate-200 bg-white px-6 py-5">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-emerald-200">
-                <Briefcase className="h-5 w-5" />
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-800 text-white">
+                <Briefcase className="h-4 w-4" />
               </div>
               <div>
-                <h3 className="text-lg font-bold">
-                  {isLogin ? 'Sign In to Your Account' : 'Create Applicant Account'}
+                <h3 className="text-base font-bold text-slate-900">
+                  {isLogin ? 'Sign In' : 'Create Applicant Account'}
                 </h3>
-                <p className="text-xs text-emerald-100">
+                <p className="text-xs text-slate-500">
                   {pendingVacancy
-                    ? `To apply for: ${pendingVacancy.title}`
-                    : 'EthioJobs Online Recruitment System'}
+                    ? `Applying for ${pendingVacancy.title}`
+                    : 'Vacancy Recruitment Portal'}
                 </p>
               </div>
             </div>
             <button
               onClick={onClose}
-              className="rounded-lg p-1.5 text-emerald-200 hover:bg-emerald-700 hover:text-white transition"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
+              aria-label="Close"
             >
               ✕
             </button>
@@ -158,57 +159,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <div className="p-6">
           {/* Target vacancy alert if applying */}
           {pendingVacancy && (
-            <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
-              <span className="font-bold">Applying for:</span> {pendingVacancy.title} ({pendingVacancy.location})
-              <p className="mt-0.5 text-[11px] text-emerald-700">
+            <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-xs text-emerald-950">
+              <span className="font-semibold">Position:</span> {pendingVacancy.title} · {pendingVacancy.location}
+              <p className="mt-0.5 text-[11px] text-emerald-800">
                 {isLogin
-                  ? 'Sign in to review and submit your application.'
-                  : 'Create your account first, sign in, and you will be taken directly to upload your CV.'}
+                  ? 'Sign in to continue your application.'
+                  : 'Create your account first, then sign in to submit your application.'}
               </p>
-            </div>
-          )}
-
-          {/* Quick 1-Click Role Login Bar */}
-          {isLogin && (
-            <div className="mb-4 rounded-xl border border-purple-200 bg-purple-50/60 p-3 text-xs">
-              <div className="flex items-center gap-1.5 font-bold text-purple-950 mb-2">
-                <Zap className="h-4 w-4 text-purple-700 fill-purple-600" />
-                <span>Instant 1-Click Role Login (Ethiopian System)</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleDirectLogin('admin@ethiojobs.et', 'admin123')}
-                  className="flex items-center justify-start gap-1.5 rounded-lg border border-purple-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-purple-900 shadow-2xs hover:bg-purple-100 transition text-left"
-                >
-                  <Shield className="h-3.5 w-3.5 text-purple-700 shrink-0" />
-                  <span className="truncate">System Admin</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDirectLogin('hr@ethiojobs.et', 'hr123')}
-                  className="flex items-center justify-start gap-1.5 rounded-lg border border-blue-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-blue-900 shadow-2xs hover:bg-blue-100 transition text-left"
-                >
-                  <Building2 className="h-3.5 w-3.5 text-blue-700 shrink-0" />
-                  <span className="truncate">HR Director</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDirectLogin('hrs@ethiojobs.et', 'hr123')}
-                  className="flex items-center justify-start gap-1.5 rounded-lg border border-teal-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-teal-900 shadow-2xs hover:bg-teal-100 transition text-left"
-                >
-                  <UserCheck className="h-3.5 w-3.5 text-teal-700 shrink-0" />
-                  <span className="truncate">HR Officer</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDirectLogin('yobsan@ethiojobs.et', 'yobsan123')}
-                  className="flex items-center justify-start gap-1.5 rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-emerald-900 shadow-2xs hover:bg-emerald-100 transition text-left"
-                >
-                  <UserIcon className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
-                  <span className="truncate">Applicant</span>
-                </button>
-              </div>
             </div>
           )}
 
@@ -258,7 +215,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@ethiojobs.et"
+                  placeholder="you@example.com"
                   className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
                 />
               </div>
@@ -335,22 +292,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             )}
           </div>
 
-          {/* Role credentials reference for review */}
+          {/* Collapsed test account access */}
           <div className="mt-5 border-t border-slate-100 pt-3">
             <button
               type="button"
               onClick={() => setShowCredentialsHelper(!showCredentialsHelper)}
-              className="flex w-full items-center justify-between text-[11px] font-medium text-slate-500 hover:text-slate-800"
+              className="flex w-full items-center justify-between text-[11px] font-medium text-slate-400 hover:text-slate-700 transition"
             >
-              <span className="flex items-center gap-1.5">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                <span>Reference: 4 Roles System Accounts</span>
-              </span>
+              <span>Test accounts</span>
               {showCredentialsHelper ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             </button>
 
             {showCredentialsHelper && (
-              <div className="mt-2.5 space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-[11px]">
+              <div className="mt-2.5 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px]">
                 <div className="flex items-center justify-between py-1.5 border-b border-slate-200">
                   <div>
                     <span className="font-bold text-purple-900">System Admin:</span> admin@ethiojobs.et

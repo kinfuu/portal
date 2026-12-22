@@ -15,7 +15,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ onClose }) => {
               <Briefcase className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-white">About EthioJobs</h3>
+              <h3 className="text-base font-bold text-white">About Vacancy</h3>
               <p className="text-xs text-emerald-100">Ethiopia's Leading Online Recruitment & Career Portal</p>
             </div>
           </div>
@@ -29,7 +29,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ onClose }) => {
 
         <div className="flex-1 overflow-y-auto p-6 space-y-4 text-xs text-slate-600 leading-relaxed">
           <p>
-            <strong className="text-slate-900 font-bold">EthioJobs</strong> is a professional recruitment and candidate tracking platform built specifically for the Ethiopian job market. Connecting talented professionals with leading banking, NGO, IT, manufacturing, and enterprise organizations across Addis Ababa, Hawassa, Dire Dawa, Bahir Dar, and remote locations.
+            <strong className="text-slate-900 font-bold">Vacancy</strong> is a professional recruitment and candidate tracking platform connecting talented professionals with leading organizations across Addis Ababa, Hawassa, Dire Dawa, Bahir Dar, and remote locations.
           </p>
 
           <div className="grid grid-cols-2 gap-3 pt-2">
@@ -66,7 +66,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ onClose }) => {
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
               <div className="flex items-center gap-1.5 font-bold text-slate-800 mb-1">
                 <Database className="h-4 w-4 text-teal-600" />
-                <span>PostgreSQL Powered</span>
+                <span>Secure Storage</span>
               </div>
               <p className="text-[11px] text-slate-500">
                 Secure real-time relational database storage for applications & tracking.

@@ -35,10 +35,18 @@ import {
   Play,
   Table,
   Copy,
-  Server
+  Server,
+  ExternalLink,
+  EyeOff,
+  Award,
+  Upload
 } from 'lucide-react';
 import { CreateVacancyModal } from './CreateVacancyModal';
 import { ApplicationDetailModal } from './ApplicationDetailModal';
+import { ExamReviewModal } from './ExamReviewModal';
+import { ExamQuestionsManagerModal } from './ExamQuestionsManagerModal';
+import { ExamAuditLogPanel } from './ExamAuditLogPanel';
+import { OnlineExamModal } from './OnlineExamModal';
 
 export function formatDeadline(deadlineStr?: string | null) {
   if (!deadlineStr) return 'Rolling / Open';
@@ -50,6 +58,28 @@ export function formatDeadline(deadlineStr?: string | null) {
     return 'Rolling / Open';
   }
 }
+
+const STAFF_DEPARTMENTS = [
+  'Human Resources',
+  'Administration',
+  'Finance & Accounting',
+  'Information Technology',
+  'Operations',
+  'Sales & Marketing',
+  'Customer Service',
+  'Engineering',
+  'Legal & Compliance',
+  'Procurement & Logistics',
+  'Executive Management',
+  'Other',
+];
+
+const ROLE_LABELS: Record<string, string> = {
+  system_admin: 'System Admin',
+  hr_admin: 'HR Admin',
+  hr_employee: 'HR Officer',
+  applicant: 'Applicant',
+};
 
 export function getDeadlineBadge(deadlineStr?: string | null) {
   if (!deadlineStr) return null;
@@ -81,354 +111,6 @@ export function getDeadlineBadge(deadlineStr?: string | null) {
   }
 }
 
-export const TABLE_QUERIES: Record<string, {
-  name: string;
-  description: string;
-  schemaFile: string;
-  serverFile: string;
-  columns: { name: string; type: string; desc: string }[];
-  queries: {
-    id: string;
-    title: string;
-    type: 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE';
-    purpose: string;
-    codeLocation: string;
-    sql: string;
-  }[];
-}> = {
-  users: {
-    name: 'users',
-    description: 'Stores system accounts, passwords (bcrypt hashed), full names, and RBAC roles.',
-    schemaFile: 'src/db/schema.ts (lines 3-11)',
-    serverFile: 'server.ts (lines 398-600)',
-    columns: [
-      { name: 'id', type: 'uuid (Primary Key)', desc: 'Unique identifier generated via defaultRandom()' },
-      { name: 'email', type: 'varchar(255) UNIQUE', desc: 'Unique login email address' },
-      { name: 'password_hash', type: 'text', desc: 'Salted bcrypt password hash (cost 10)' },
-      { name: 'full_name', type: 'varchar(255)', desc: 'Full display name of user' },
-      { name: 'role', type: 'varchar(50)', desc: "'system_admin' | 'hr_admin' | 'hr_employee' | 'applicant'" },
-      { name: 'created_at', type: 'timestamp', desc: 'Creation timestamp' },
-    ],
-    queries: [
-      {
-        id: 'u-select-all',
-        title: 'Fetch All Users (With Role & Search Filters)',
-        type: 'SELECT',
-        purpose: 'Retrieved by System Admin and HR Admin to manage users and staff credentials.',
-        codeLocation: 'server.ts -> GET /api/users',
-        sql: `SELECT id, email, full_name as "fullName", role, created_at as "createdAt"
-FROM users
-ORDER BY created_at DESC;`,
-      },
-      {
-        id: 'u-select-login',
-        title: 'Authentication & Lookup by Email',
-        type: 'SELECT',
-        purpose: 'Verifies email address and returns password_hash for bcrypt validation.',
-        codeLocation: 'server.ts -> POST /api/auth/login',
-        sql: `SELECT id, email, password_hash, full_name, role, created_at
-FROM users
-WHERE email = $1;`,
-      },
-      {
-        id: 'u-insert',
-        title: 'Create User / Register Candidate / Provision Staff',
-        type: 'INSERT',
-        purpose: 'Inserts new user record with hashed password and assigned system role.',
-        codeLocation: 'server.ts -> POST /api/users',
-        sql: `INSERT INTO users (email, password_hash, full_name, role)
-VALUES ($1, $2, $3, $4)
-RETURNING id, email, full_name as "fullName", role, created_at as "createdAt";`,
-      },
-      {
-        id: 'u-update-details',
-        title: 'Update User Profile & Role',
-        type: 'UPDATE',
-        purpose: 'System Admin edits user full name, email, or role.',
-        codeLocation: 'server.ts -> PATCH /api/users/:id',
-        sql: `UPDATE users
-SET full_name = COALESCE($1, full_name),
-    email = COALESCE($2, email),
-    role = COALESCE($3, role),
-    updated_at = NOW()
-WHERE id = $4
-RETURNING id, email, full_name as "fullName", role;`,
-      },
-      {
-        id: 'u-update-password',
-        title: 'Reset User Password',
-        type: 'UPDATE',
-        purpose: 'System Admin resets user password to a newly hashed password.',
-        codeLocation: 'server.ts -> PATCH /api/users/:id/password',
-        sql: `UPDATE users
-SET password_hash = $1,
-    updated_at = NOW()
-WHERE id = $2
-RETURNING id, email, full_name as "fullName", role;`,
-      },
-      {
-        id: 'u-delete',
-        title: 'Safely Delete User (With Cascade Cleanup)',
-        type: 'DELETE',
-        purpose: 'System Admin deletes user after detaching foreign keys in vacancies and applications.',
-        codeLocation: 'server.ts -> DELETE /api/users/:id',
-        sql: `DELETE FROM users
-WHERE id = $1
-RETURNING id;`,
-      },
-    ],
-  },
-  vacancies: {
-    name: 'vacancies',
-    description: 'Stores job openings, requirements, deadline dates, and status.',
-    schemaFile: 'src/db/schema.ts (lines 13-28)',
-    serverFile: 'server.ts (lines 620-830)',
-    columns: [
-      { name: 'id', type: 'uuid (Primary Key)', desc: 'Unique vacancy identifier' },
-      { name: 'title', type: 'varchar(255)', desc: 'Job vacancy title' },
-      { name: 'department', type: 'varchar(150)', desc: 'Department (IT, Banking, NGO, Sales)' },
-      { name: 'location', type: 'varchar(150)', desc: 'Work location / city' },
-      { name: 'type', type: 'varchar(50)', desc: "'Full-time' | 'Part-time' | 'Remote' | 'Contract'" },
-      { name: 'deadline', type: 'timestamp', desc: 'Application deadline date and time' },
-      { name: 'status', type: 'varchar(50)', desc: "'Open' | 'Closed' | 'Draft'" },
-      { name: 'created_by', type: 'uuid (FK -> users.id)', desc: 'Authoring recruiter or admin ID' },
-    ],
-    queries: [
-      {
-        id: 'v-select-public',
-        title: 'Fetch Public Active Vacancies (Deadline Enforced)',
-        type: 'SELECT',
-        purpose: 'Shown on Candidate Portal. Automatically filters out expired vacancies whose deadline is passed or status is Closed.',
-        codeLocation: 'server.ts -> GET /api/vacancies',
-        sql: `SELECT *
-FROM vacancies
-WHERE status = 'Open'
-  AND (deadline IS NULL OR deadline >= NOW())
-ORDER BY created_at DESC;`,
-      },
-      {
-        id: 'v-select-admin-all',
-        title: 'Fetch All Vacancies (Stored Admin Database)',
-        type: 'SELECT',
-        purpose: 'Retrieved by System Admin and HR Admin to view, edit, or reopen active and closed vacancies.',
-        codeLocation: 'server.ts -> GET /api/vacancies?includeExpired=true',
-        sql: `SELECT *
-FROM vacancies
-ORDER BY created_at DESC;`,
-      },
-      {
-        id: 'v-select-closed',
-        title: 'Query Closed / Expired Vacancies',
-        type: 'SELECT',
-        purpose: 'Isolates vacancies that are past their deadline or closed, safely archived in the database.',
-        codeLocation: 'Admin Dashboard Visibility Filter',
-        sql: `SELECT id, title, department, status, deadline
-FROM vacancies
-WHERE status = 'Closed'
-   OR (deadline IS NOT NULL AND deadline < NOW())
-ORDER BY deadline DESC;`,
-      },
-      {
-        id: 'v-insert',
-        title: 'Create New Vacancy',
-        type: 'INSERT',
-        purpose: 'Creates a new vacancy post with requirements, department, and deadline.',
-        codeLocation: 'server.ts -> POST /api/vacancies',
-        sql: `INSERT INTO vacancies (
-  title, department, location, type, experience_level,
-  salary_range, description, requirements, deadline, status, created_by
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-RETURNING *;`,
-      },
-      {
-        id: 'v-update',
-        title: 'Update Vacancy Details, Deadline & Reopen',
-        type: 'UPDATE',
-        purpose: 'Edits job parameters, extends deadline, or reopens closed vacancies.',
-        codeLocation: 'server.ts -> PATCH /api/vacancies/:id',
-        sql: `UPDATE vacancies
-SET title = COALESCE($1, title),
-    department = COALESCE($2, department),
-    deadline = $3,
-    status = COALESCE($4, status),
-    updated_at = NOW()
-WHERE id = $5
-RETURNING *;`,
-      },
-      {
-        id: 'v-delete',
-        title: 'Delete Vacancy',
-        type: 'DELETE',
-        purpose: 'Permanently removes a vacancy after detaching dependent applications.',
-        codeLocation: 'server.ts -> DELETE /api/vacancies/:id',
-        sql: `DELETE FROM vacancies
-WHERE id = $1
-RETURNING id;`,
-      },
-    ],
-  },
-  applications: {
-    name: 'applications',
-    description: 'Stores candidate applications, pipeline hiring stages, verification score, and recruiter evaluations.',
-    schemaFile: 'src/db/schema.ts (lines 30-51)',
-    serverFile: 'server.ts (lines 850-1100, 1360-1440)',
-    columns: [
-      { name: 'id', type: 'uuid (Primary Key)', desc: 'Application identifier' },
-      { name: 'vacancy_id', type: 'uuid (FK -> vacancies.id)', desc: 'Applied position' },
-      { name: 'applicant_id', type: 'uuid (FK -> users.id)', desc: 'Applicant user ID' },
-      { name: 'applicant_name', type: 'varchar(255)', desc: 'Candidate full name' },
-      { name: 'status', type: 'varchar(50)', desc: "'Submitted' | 'Under Review' | 'Shortlisted' | 'Interview' | 'Accepted' | 'Rejected'" },
-      { name: 'verification_status', type: 'varchar(50)', desc: "'Pending' | 'In Progress' | 'Verified' | 'Flagged' | 'Rejected'" },
-      { name: 'verification_score', type: 'integer', desc: 'Credential score from 0 to 100' },
-      { name: 'recruiter_notes', type: 'text', desc: 'Internal notes and evaluation' },
-    ],
-    queries: [
-      {
-        id: 'a-select-joined',
-        title: 'Fetch Applications with Vacancy Details',
-        type: 'SELECT',
-        purpose: 'Joins applications with vacancies to display full candidate information and position context.',
-        codeLocation: 'server.ts -> GET /api/applications',
-        sql: `SELECT a.*, v.title as vacancy_title, v.department as vacancy_department
-FROM applications a
-JOIN vacancies v ON a.vacancy_id = v.id
-ORDER BY a.created_at DESC;`,
-      },
-      {
-        id: 'a-insert',
-        title: 'Submit Candidate Application',
-        type: 'INSERT',
-        purpose: 'Creates a candidate application linked to a vacancy.',
-        codeLocation: 'server.ts -> POST /api/applications',
-        sql: `INSERT INTO applications (
-  vacancy_id, applicant_id, applicant_name, applicant_email, applicant_phone,
-  department, cover_letter, portfolio_url, linkedin_url, status, verification_status
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Submitted', 'Pending')
-RETURNING *;`,
-      },
-      {
-        id: 'a-update-full',
-        title: 'Update Application Stage & Evaluation',
-        type: 'UPDATE',
-        purpose: 'Full edit of candidate stage, verification status, score, notes, and rating.',
-        codeLocation: 'server.ts -> PATCH /api/applications/:id',
-        sql: `UPDATE applications
-SET applicant_name = COALESCE($1, applicant_name),
-    status = COALESCE($2, status),
-    verification_status = COALESCE($3, verification_status),
-    verification_score = COALESCE($4, verification_score),
-    recruiter_notes = COALESCE($5, recruiter_notes),
-    updated_at = NOW()
-WHERE id = $6
-RETURNING *;`,
-      },
-      {
-        id: 'a-delete',
-        title: 'Delete Application & Cleanup Files',
-        type: 'DELETE',
-        purpose: 'Removes application after clearing attached documents and timeline logs.',
-        codeLocation: 'server.ts -> DELETE /api/applications/:id',
-        sql: `DELETE FROM applications
-WHERE id = $1
-RETURNING id;`,
-      },
-    ],
-  },
-  documents: {
-    name: 'documents',
-    description: 'Stores applicant uploaded credentials (resumes, degree certificates, IDs) and verification results.',
-    schemaFile: 'src/db/schema.ts (lines 53-70)',
-    serverFile: 'server.ts (lines 1445-1730)',
-    columns: [
-      { name: 'id', type: 'uuid (Primary Key)', desc: 'Document record identifier' },
-      { name: 'application_id', type: 'uuid (FK -> applications.id)', desc: 'Application document belongs to' },
-      { name: 'document_type', type: 'varchar(100)', desc: "'Resume' | 'Degree Certificate' | 'ID Proof' | 'Other'" },
-      { name: 'file_name', type: 'varchar(255)', desc: 'Name of uploaded file' },
-      { name: 'file_size', type: 'integer', desc: 'File size in bytes' },
-      { name: 'status', type: 'varchar(50)', desc: "'Pending' | 'Verified' | 'Flagged' | 'Rejected'" },
-      { name: 'automated_check_status', type: 'varchar(50)', desc: "'Passed' | 'Warning' | 'Failed'" },
-    ],
-    queries: [
-      {
-        id: 'd-select-all',
-        title: 'List All Documents in Registry',
-        type: 'SELECT',
-        purpose: 'System Admin & HR view all candidate files with applicant and position context.',
-        codeLocation: 'server.ts -> GET /api/documents',
-        sql: `SELECT d.*, a.applicant_name, a.applicant_email, v.title as vacancy_title
-FROM documents d
-JOIN applications a ON d.application_id = a.id
-JOIN vacancies v ON a.vacancy_id = v.id
-ORDER BY d.created_at DESC;`,
-      },
-      {
-        id: 'd-update-verify',
-        title: 'Verify or Flag Document',
-        type: 'UPDATE',
-        purpose: 'Updates verification status, notes, and reviewer ID.',
-        codeLocation: 'server.ts -> POST /api/documents/:id/verify',
-        sql: `UPDATE documents
-SET status = $1,
-    verification_comment = $2,
-    verified_by = $3,
-    verified_at = NOW()
-WHERE id = $4
-RETURNING *;`,
-      },
-      {
-        id: 'd-delete',
-        title: 'Delete Document',
-        type: 'DELETE',
-        purpose: 'Deletes document file from database registry.',
-        codeLocation: 'server.ts -> DELETE /api/documents/:id',
-        sql: `DELETE FROM documents
-WHERE id = $1
-RETURNING id;`,
-      },
-    ],
-  },
-  application_timeline: {
-    name: 'application_timeline',
-    description: 'Audit logs tracking stage transitions, evaluations, document verifications, and actors.',
-    schemaFile: 'src/db/schema.ts (lines 72-79)',
-    serverFile: 'server.ts (lines 1425-1433, 1612-1622, 1762-1770)',
-    columns: [
-      { name: 'id', type: 'uuid (Primary Key)', desc: 'Log identifier' },
-      { name: 'application_id', type: 'uuid (FK -> applications.id)', desc: 'Application event belongs to' },
-      { name: 'status', type: 'varchar(100)', desc: 'Event status or action' },
-      { name: 'actor_name', type: 'varchar(255)', desc: 'User who performed the action' },
-      { name: 'comment', type: 'text', desc: 'Audit notes' },
-      { name: 'created_at', type: 'timestamp', desc: 'Event timestamp' },
-    ],
-    queries: [
-      {
-        id: 't-select-recent',
-        title: 'Fetch Recent Audit Activity Timeline',
-        type: 'SELECT',
-        purpose: 'Fetches recent timeline events for candidate tracking and recruiter activity feed.',
-        codeLocation: 'server.ts -> GET /api/recruiter/metrics',
-        sql: `SELECT t.id, t.application_id, t.status, t.actor_name, t.comment, t.created_at,
-       a.applicant_name, v.title as vacancy_title
-FROM application_timeline t
-JOIN applications a ON t.application_id = a.id
-JOIN vacancies v ON a.vacancy_id = v.id
-ORDER BY t.created_at DESC
-LIMIT 15;`,
-      },
-      {
-        id: 't-insert',
-        title: 'Record Audit Log Event',
-        type: 'INSERT',
-        purpose: 'Appends a new timeline milestone whenever status changes.',
-        codeLocation: 'server.ts -> helper queries',
-        sql: `INSERT INTO application_timeline (application_id, status, actor_name, comment)
-VALUES ($1, $2, $3, $4)
-RETURNING *;`,
-      },
-    ],
-  },
-};
-
 interface SystemAdminDashboardProps {
   currentUser: User;
   onLogout: () => void;
@@ -440,7 +122,9 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
   onLogout,
   onPreviewPublicPortal,
 }) => {
-  const [activeTab, setActiveTab] = useState<'users' | 'vacancies' | 'applications' | 'documents' | 'database'>('users');
+  const [activeTab, setActiveTab] = useState<'users' | 'vacancies' | 'applications' | 'documents' | 'exams'>('users');
+  const [examSubTab, setExamSubTab] = useState<'setup' | 'audit'>('setup');
+  const [examTabFilter, setExamTabFilter] = useState<'all' | 'closed' | 'open'>('all');
   const [users, setUsers] = useState<User[]>([]);
   const [vacancies, setVacancies] = useState<Vacancy[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
@@ -459,136 +143,29 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
   const [docSearch, setDocSearch] = useState('');
   const [docStatusFilter, setDocStatusFilter] = useState('All');
 
-  // Master Database Explorer table selector
-  const [selectedDbTable, setSelectedDbTable] = useState<'users' | 'vacancies' | 'applications' | 'documents'>('users');
-  const [rawRecordModal, setRawRecordModal] = useState<{ title: string; data: any } | null>(null);
-
-  // SQL Query Runner, Schema & Supabase Migration states
-  const [dbSubView, setDbSubView] = useState<'tables' | 'query_reference' | 'sql_console' | 'supabase_migration'>('tables');
-  const [sqlConsoleInput, setSqlConsoleInput] = useState<string>('SELECT id, full_name, email, role, created_at FROM users ORDER BY created_at DESC LIMIT 10;');
-  const [sqlQueryResult, setSqlQueryResult] = useState<any | null>(null);
-  const [sqlRunning, setSqlRunning] = useState(false);
-  const [sqlError, setSqlError] = useState<string | null>(null);
-  const [copiedQueryId, setCopiedQueryId] = useState<string | null>(null);
-
-  // Supabase Migration Hub states
-  const [supabaseMigrationSql, setSupabaseMigrationSql] = useState<string>('');
-  const [loadingMigrationSql, setLoadingMigrationSql] = useState(false);
-  const [copiedMigrationSql, setCopiedMigrationSql] = useState(false);
-  const [testConnectionString, setTestConnectionString] = useState('');
-  const [testDbPassword, setTestDbPassword] = useState('');
-  const [testingConnection, setTestingConnection] = useState(false);
-  const [connectionTestResult, setConnectionTestResult] = useState<any | null>(null);
-  const [connectionTestError, setConnectionTestError] = useState<string | null>(null);
-  const [applyingConnection, setApplyingConnection] = useState(false);
-  const [connectionAppliedMessage, setConnectionAppliedMessage] = useState<string | null>(null);
-
-  const getEffectiveConnectionString = () => {
-    let uri = testConnectionString.trim();
-    if (!uri) return '';
-    if (testDbPassword) {
-      const encodedPass = encodeURIComponent(testDbPassword);
-      if (uri.includes('[YOUR-PASSWORD]')) {
-        uri = uri.replace(/\[YOUR-PASSWORD\]/g, encodedPass);
-      } else if (uri.includes('[your-password]')) {
-        uri = uri.replace(/\[your-password\]/g, encodedPass);
-      } else if (uri.includes('[PASSWORD]')) {
-        uri = uri.replace(/\[PASSWORD\]/g, encodedPass);
-      } else {
-        // Replace password between user: and @host
-        uri = uri.replace(/(:\/\/[^:]+:)([^@]+)(@)/, `$1${encodedPass}$3`);
-      }
-    }
-    return uri;
-  };
-
-  const loadSupabaseMigration = async () => {
-    setLoadingMigrationSql(true);
-    try {
-      const res = await api.getSupabaseMigrationSql();
-      if (res && res.sql) {
-        setSupabaseMigrationSql(res.sql);
-      }
-    } catch (err) {
-      console.warn('Failed to load migration SQL:', err);
-    } finally {
-      setLoadingMigrationSql(false);
-    }
-  };
-
-  const handleTestConnection = async () => {
-    const uriToTest = getEffectiveConnectionString();
-    if (!uriToTest) return;
-    setTestingConnection(true);
-    setConnectionTestError(null);
-    setConnectionTestResult(null);
-    setConnectionAppliedMessage(null);
-    try {
-      const res = await api.testDatabaseConnection(uriToTest);
-      if (res && res.ok) {
-        setConnectionTestResult(res);
-      } else {
-        setConnectionTestError(res?.error || 'Connection test failed');
-      }
-    } catch (err: any) {
-      setConnectionTestError(err.message || 'Connection test failed');
-    } finally {
-      setTestingConnection(false);
-    }
-  };
-
-  const handleApplyConnection = async () => {
-    const uriToApply = getEffectiveConnectionString();
-    if (!uriToApply) return;
-    setApplyingConnection(true);
-    setConnectionTestError(null);
-    try {
-      const res = await api.applyDatabaseConnection(uriToApply);
-      if (res && res.ok) {
-        setConnectionAppliedMessage(res.message || 'Successfully connected to Supabase database!');
-        await loadData();
-      } else {
-        setConnectionTestError(res?.error || 'Failed to activate database connection');
-      }
-    } catch (err: any) {
-      setConnectionTestError(err.message || 'Failed to activate database connection');
-    } finally {
-      setApplyingConnection(false);
-    }
-  };
-
-  const handleExecuteSql = async (queryToRun?: string) => {
-    const sql = queryToRun || sqlConsoleInput;
-    if (!sql.trim()) return;
-    setSqlRunning(true);
-    setSqlError(null);
-    try {
-      const res = await api.runSqlQuery(sql);
-      if (res && res.error) {
-        setSqlError(res.error);
-        setSqlQueryResult(null);
-      } else {
-        setSqlQueryResult(res);
-        setSqlError(null);
-      }
-    } catch (err: any) {
-      setSqlError(err.message || 'Execution failed');
-      setSqlQueryResult(null);
-    } finally {
-      setSqlRunning(false);
-    }
-  };
+    const [rawRecordModal, setRawRecordModal] = useState<{ title: string; data: any } | null>(null);
+  const [managingExamVacancy, setManagingExamVacancy] = useState<Vacancy | null>(null);
+  const [previewExamVacancy, setPreviewExamVacancy] = useState<Vacancy | null>(null);
+  const [lastPublishedExamVacancy, setLastPublishedExamVacancy] = useState<Vacancy | null>(null);
 
   // Modals & sub-modals
   const [showCreateStaffModal, setShowCreateStaffModal] = useState(false);
   const [showCreateVacancyModal, setShowCreateVacancyModal] = useState(false);
   const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
+  const [reviewingExamApp, setReviewingExamApp] = useState<Application | null>(null);
 
   // Edit User modal state
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [editUserName, setEditUserName] = useState('');
   const [editUserEmail, setEditUserEmail] = useState('');
+  const [editUserPhone, setEditUserPhone] = useState('');
+  const [editUserDepartment, setEditUserDepartment] = useState('Human Resources');
+  const [editUserJobTitle, setEditUserJobTitle] = useState('');
+  const [editUserEmployeeId, setEditUserEmployeeId] = useState('');
+  const [editUserLocation, setEditUserLocation] = useState('');
+  const [editUserStatus, setEditUserStatus] = useState<'Active' | 'Inactive'>('Active');
   const [editUserRole, setEditUserRole] = useState('applicant');
+  const [editUserError, setEditUserError] = useState<string | null>(null);
   const [editUserLoading, setEditUserLoading] = useState(false);
 
   // Reset Password modal state
@@ -652,8 +229,16 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
   // New staff form state
   const [newStaffEmail, setNewStaffEmail] = useState('');
   const [newStaffName, setNewStaffName] = useState('');
+  const [newStaffPhone, setNewStaffPhone] = useState('');
+  const [newStaffDepartment, setNewStaffDepartment] = useState('Human Resources');
+  const [newStaffJobTitle, setNewStaffJobTitle] = useState('');
+  const [newStaffEmployeeId, setNewStaffEmployeeId] = useState('');
+  const [newStaffLocation, setNewStaffLocation] = useState('');
   const [newStaffPassword, setNewStaffPassword] = useState('');
-  const [newStaffRole, setNewStaffRole] = useState<'system_admin' | 'hr_admin' | 'hr_employee'>('hr_employee');
+  const [newStaffConfirmPassword, setNewStaffConfirmPassword] = useState('');
+  const [showNewStaffPassword, setShowNewStaffPassword] = useState(false);
+  const [newStaffRole, setNewStaffRole] = useState<'system_admin' | 'hr_admin' | 'hr_employee' | 'applicant'>('hr_employee');
+  const [newStaffError, setNewStaffError] = useState<string | null>(null);
   const [staffActionLoading, setStaffActionLoading] = useState(false);
 
   const [syncLoading, setSyncLoading] = useState(false);
@@ -684,25 +269,75 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
   }, [activeTab, roleFilter]);
 
   // User Actions
+  const resetCreateStaffForm = () => {
+    setNewStaffEmail('');
+    setNewStaffName('');
+    setNewStaffPhone('');
+    setNewStaffDepartment('Human Resources');
+    setNewStaffJobTitle('');
+    setNewStaffEmployeeId('');
+    setNewStaffLocation('');
+    setNewStaffPassword('');
+    setNewStaffConfirmPassword('');
+    setShowNewStaffPassword(false);
+    setNewStaffRole('hr_employee');
+    setNewStaffError(null);
+  };
+
   const handleCreateStaff = async (e: React.FormEvent) => {
     e.preventDefault();
-    setStaffActionLoading(true);
+    setNewStaffError(null);
     setStatusMessage(null);
+
+    const trimmedName = newStaffName.trim();
+    const trimmedEmail = newStaffEmail.trim();
+    const trimmedPhone = newStaffPhone.trim();
+    const trimmedJobTitle = newStaffJobTitle.trim();
+    const isStaffRole = newStaffRole !== 'applicant';
+
+    if (!trimmedName || !trimmedEmail || !trimmedPhone) {
+      setNewStaffError('Full name, email address, and phone number are required.');
+      return;
+    }
+    if (!/^[+\d\s()-]{7,25}$/.test(trimmedPhone)) {
+      setNewStaffError('Please enter a valid phone number (e.g. +251 911 234 567).');
+      return;
+    }
+    if (isStaffRole && (!newStaffDepartment.trim() || !trimmedJobTitle)) {
+      setNewStaffError('Department and job title are required for staff accounts.');
+      return;
+    }
+    if (newStaffPassword.length < 6) {
+      setNewStaffError('Password must be at least 6 characters long.');
+      return;
+    }
+    if (newStaffPassword !== newStaffConfirmPassword) {
+      setNewStaffError('Passwords do not match.');
+      return;
+    }
+
+    setStaffActionLoading(true);
     try {
       await api.createUser({
-        email: newStaffEmail,
-        fullName: newStaffName,
+        email: trimmedEmail,
+        fullName: trimmedName,
         password: newStaffPassword,
         role: newStaffRole,
+        phone: trimmedPhone,
+        department: isStaffRole ? newStaffDepartment.trim() : undefined,
+        jobTitle: isStaffRole ? trimmedJobTitle : undefined,
+        employeeId: newStaffEmployeeId.trim() || undefined,
+        location: newStaffLocation.trim() || undefined,
+        status: 'Active',
       });
-      setStatusMessage({ text: `Staff user "${newStaffName}" created successfully!`, type: 'success' });
+      setStatusMessage({ text: `Account for "${trimmedName}" created successfully.`, type: 'success' });
       setShowCreateStaffModal(false);
-      setNewStaffEmail('');
-      setNewStaffName('');
-      setNewStaffPassword('');
+      resetCreateStaffForm();
       loadData();
     } catch (err: any) {
-      setStatusMessage({ text: err.message || 'Failed to create staff member', type: 'error' });
+      const msg = err.message || 'Failed to create staff member';
+      setNewStaffError(msg);
+      setStatusMessage({ text: msg, type: 'error' });
     } finally {
       setStaffActionLoading(false);
     }
@@ -712,24 +347,47 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
     setEditingUser(u);
     setEditUserName(u.fullName);
     setEditUserEmail(u.email);
+    setEditUserPhone(u.phone || '');
+    setEditUserDepartment(u.department || 'Human Resources');
+    setEditUserJobTitle(u.jobTitle || '');
+    setEditUserEmployeeId(u.employeeId || '');
+    setEditUserLocation(u.location || '');
+    setEditUserStatus(u.status || 'Active');
     setEditUserRole(u.role);
+    setEditUserError(null);
   };
 
   const handleSaveEditUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingUser) return;
+    setEditUserError(null);
+
+    const trimmedPhone = editUserPhone.trim();
+    if (trimmedPhone && !/^[+\d\s()-]{7,25}$/.test(trimmedPhone)) {
+      setEditUserError('Please enter a valid phone number.');
+      return;
+    }
+
     setEditUserLoading(true);
     try {
       await api.updateUser(editingUser.id, {
-        fullName: editUserName,
-        email: editUserEmail,
+        fullName: editUserName.trim(),
+        email: editUserEmail.trim(),
         role: editUserRole,
+        phone: trimmedPhone,
+        department: editUserRole !== 'applicant' ? editUserDepartment.trim() : '',
+        jobTitle: editUserRole !== 'applicant' ? editUserJobTitle.trim() : '',
+        employeeId: editUserEmployeeId.trim(),
+        location: editUserLocation.trim(),
+        status: editUserStatus,
       });
-      setStatusMessage({ text: `User "${editUserName}" updated in database!`, type: 'success' });
+      setStatusMessage({ text: `User "${editUserName.trim()}" updated successfully.`, type: 'success' });
       setEditingUser(null);
       loadData();
     } catch (err: any) {
-      setStatusMessage({ text: err.message || 'Failed to update user', type: 'error' });
+      const msg = err.message || 'Failed to update user';
+      setEditUserError(msg);
+      setStatusMessage({ text: msg, type: 'error' });
     } finally {
       setEditUserLoading(false);
     }
@@ -1005,6 +663,20 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
     }
   };
 
+  const handleToggleVacancyScoreVisibility = async (vac: Vacancy) => {
+    try {
+      const nextHide = !vac.hideExamScore;
+      await api.toggleVacancyExamScoreVisibility(vac.id, nextHide);
+      setStatusMessage({
+        text: `Exam scores for "${vac.title}" are now ${nextHide ? 'HIDDEN from' : 'VISIBLE to'} applicants.`,
+        type: 'success',
+      });
+      loadData();
+    } catch (err: any) {
+      setStatusMessage({ text: err.message || 'Failed to update exam score visibility', type: 'error' });
+    }
+  };
+
   // Filtered queries
   const filteredApplications = applications.filter((app) => {
     if (appStatusFilter !== 'All' && app.status !== appStatusFilter) return false;
@@ -1034,182 +706,185 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* System Admin Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-3xl bg-linear-to-r from-purple-950 via-slate-900 to-emerald-950 p-6 md:p-8 text-white shadow-xl">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-purple-500/20 text-purple-300 border border-purple-400/30 shadow-inner">
-            <Shield className="h-7 w-7" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl md:text-2xl font-black tracking-tight">System Admin Database Console</h2>
-              <span className="rounded-full bg-purple-500/30 px-3 py-0.5 text-xs font-bold text-purple-200 border border-purple-400/30">
-                Full Database Read & Write
-              </span>
-            </div>
-            <p className="text-xs text-slate-300 mt-1">
-              Welcome, {currentUser.fullName} • You have administrative privileges to view, inspect, and edit all database tables.
-            </p>
-          </div>
+      {/* Clean Executive Admin Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 pb-5">
+        <div>
+          <p className="text-xs font-semibold text-purple-800">System Administration</p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 mt-1">
+            Admin Console
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Manage users, vacancies, applications, documents, and written examinations.
+          </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={onPreviewPublicPortal}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-slate-700 hover:text-white transition"
-          >
-            <Eye className="h-4 w-4" />
-            <span>Public Portal View</span>
-          </button>
-          <button
-            onClick={onLogout}
-            className="flex items-center gap-1.5 rounded-xl bg-rose-600/80 px-4 py-2 text-xs font-bold text-white hover:bg-rose-600 transition"
-          >
-            <LogOut className="h-4 w-4" />
-            <span>Sign Out</span>
-          </button>
-        </div>
+        <button
+          onClick={onPreviewPublicPortal}
+          className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+        >
+          <Eye className="h-4 w-4" />
+          <span>Public Portal</span>
+        </button>
       </div>
 
       {/* Global Status Banner */}
       {statusMessage && (
         <div
-          className={`flex items-center justify-between rounded-2xl p-4 text-xs font-semibold ${
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 text-xs font-semibold ${
             statusMessage.type === 'success'
               ? 'bg-emerald-50 text-emerald-900 border border-emerald-200'
               : 'bg-rose-50 text-rose-900 border border-rose-200'
           }`}
         >
           <span>{statusMessage.text}</span>
-          <button onClick={() => setStatusMessage(null)} className="text-slate-400 hover:text-slate-600">
-            ✕
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {statusMessage.type === 'success' && lastPublishedExamVacancy && (
+              <button
+                onClick={() => setPreviewExamVacancy(lastPublishedExamVacancy)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 transition"
+              >
+                <Play className="h-3.5 w-3.5" />
+                <span>Start Exam</span>
+              </button>
+            )}
+            <button
+              onClick={() => {
+                setStatusMessage(null);
+                setLastPublishedExamVacancy(null);
+              }}
+              className="text-slate-400 hover:text-slate-600 px-1"
+            >
+              ✕
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Database KPI Metrics Summary */}
+      {/* KPI Metrics Summary */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div
           onClick={() => setActiveTab('users')}
-          className={`cursor-pointer rounded-2xl border p-4 transition ${
-            activeTab === 'users' ? 'border-purple-600 bg-purple-50/60 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'
+          className={`cursor-pointer rounded-xl border p-4 transition ${
+            activeTab === 'users' ? 'border-purple-600 bg-purple-50/40' : 'border-slate-200 bg-white hover:border-slate-300'
           }`}
         >
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500">
-            <span>Users in DB</span>
-            <Users className="h-4 w-4 text-purple-600" />
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+            <span>Users</span>
+            <Users className="h-4 w-4 text-slate-400" />
           </div>
-          <div className="mt-2 text-2xl font-black text-slate-900">{users.length}</div>
-          <p className="text-[10px] text-slate-500 mt-0.5">Admins, HR, Applicants</p>
+          <div className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{users.length}</div>
+          <p className="text-[11px] text-slate-500 mt-0.5">Admins, HR, Applicants</p>
         </div>
 
         <div
           onClick={() => setActiveTab('vacancies')}
-          className={`cursor-pointer rounded-2xl border p-4 transition ${
-            activeTab === 'vacancies' ? 'border-purple-600 bg-purple-50/60 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'
+          className={`cursor-pointer rounded-xl border p-4 transition ${
+            activeTab === 'vacancies' ? 'border-purple-600 bg-purple-50/40' : 'border-slate-200 bg-white hover:border-slate-300'
           }`}
         >
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500">
-            <span>Vacancies in DB</span>
-            <Briefcase className="h-4 w-4 text-purple-600" />
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+            <span>Vacancies</span>
+            <Briefcase className="h-4 w-4 text-slate-400" />
           </div>
-          <div className="mt-2 text-2xl font-black text-slate-900">{vacancies.length}</div>
-          <p className="text-[10px] text-slate-500 mt-0.5">
-            <span className="text-emerald-700 font-semibold">{vacancies.filter((v) => !isVacancyClosed(v)).length} Active Public</span>
-            {' • '}
-            <span className="text-amber-700 font-semibold">{vacancies.filter((v) => isVacancyClosed(v)).length} Closed in DB</span>
+          <div className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{vacancies.length}</div>
+          <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+            <span className="text-emerald-700 font-medium">{vacancies.filter((v) => !isVacancyClosed(v)).length} open</span>
+            {' · '}
+            <span className="text-amber-700 font-medium">{vacancies.filter((v) => isVacancyClosed(v)).length} closed</span>
           </p>
         </div>
 
         <div
           onClick={() => setActiveTab('applications')}
-          className={`cursor-pointer rounded-2xl border p-4 transition ${
-            activeTab === 'applications' ? 'border-purple-600 bg-purple-50/60 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'
+          className={`cursor-pointer rounded-xl border p-4 transition ${
+            activeTab === 'applications' ? 'border-purple-600 bg-purple-50/40' : 'border-slate-200 bg-white hover:border-slate-300'
           }`}
         >
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500">
-            <span>Applications in DB</span>
-            <FileText className="h-4 w-4 text-purple-600" />
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+            <span>Applications</span>
+            <FileText className="h-4 w-4 text-slate-400" />
           </div>
-          <div className="mt-2 text-2xl font-black text-slate-900">{applications.length}</div>
-          <p className="text-[10px] text-slate-500 mt-0.5">Candidate Submissions</p>
+          <div className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{applications.length}</div>
+          <p className="text-[11px] text-slate-500 mt-0.5">Candidate submissions</p>
         </div>
 
         <div
           onClick={() => setActiveTab('documents')}
-          className={`cursor-pointer rounded-2xl border p-4 transition ${
-            activeTab === 'documents' ? 'border-purple-600 bg-purple-50/60 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'
+          className={`cursor-pointer rounded-xl border p-4 transition ${
+            activeTab === 'documents' ? 'border-purple-600 bg-purple-50/40' : 'border-slate-200 bg-white hover:border-slate-300'
           }`}
         >
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500">
-            <span>Documents in DB</span>
-            <FileCheck className="h-4 w-4 text-purple-600" />
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+            <span>Documents</span>
+            <FileCheck className="h-4 w-4 text-slate-400" />
           </div>
-          <div className="mt-2 text-2xl font-black text-slate-900">{documents.length}</div>
-          <p className="text-[10px] text-slate-500 mt-0.5">Uploaded Credentials & CVs</p>
+          <div className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{documents.length}</div>
+          <p className="text-[11px] text-slate-500 mt-0.5">Uploaded credentials & CVs</p>
         </div>
       </div>
 
       {/* Primary Navigation Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-        <div className="flex flex-wrap gap-2 text-xs font-bold">
+        <div className="flex flex-wrap gap-1.5 text-xs font-semibold">
           <button
             onClick={() => setActiveTab('users')}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 transition ${
-              activeTab === 'users' ? 'bg-purple-900 text-white shadow-xs' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 transition tabular-nums ${
+              activeTab === 'users' ? 'bg-purple-900 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
             }`}
           >
-            <Users className="h-4 w-4" />
-            <span>Users Table ({users.length})</span>
+            <Users className="h-3.5 w-3.5" />
+            <span>Users ({users.length})</span>
           </button>
 
           <button
             onClick={() => setActiveTab('vacancies')}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 transition ${
-              activeTab === 'vacancies' ? 'bg-purple-900 text-white shadow-xs' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 transition tabular-nums ${
+              activeTab === 'vacancies' ? 'bg-purple-900 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
             }`}
           >
-            <Briefcase className="h-4 w-4" />
-            <span>Vacancies Table ({vacancies.length})</span>
+            <Briefcase className="h-3.5 w-3.5" />
+            <span>Vacancies ({vacancies.length})</span>
           </button>
 
           <button
             onClick={() => setActiveTab('applications')}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 transition ${
-              activeTab === 'applications' ? 'bg-purple-900 text-white shadow-xs' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 transition tabular-nums ${
+              activeTab === 'applications' ? 'bg-purple-900 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
             }`}
           >
-            <FileText className="h-4 w-4" />
-            <span>Applications Table ({applications.length})</span>
+            <FileText className="h-3.5 w-3.5" />
+            <span>Applications ({applications.length})</span>
           </button>
 
           <button
             onClick={() => setActiveTab('documents')}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 transition ${
-              activeTab === 'documents' ? 'bg-purple-900 text-white shadow-xs' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 transition tabular-nums ${
+              activeTab === 'documents' ? 'bg-purple-900 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
             }`}
           >
-            <FileCheck className="h-4 w-4" />
-            <span>Documents Registry ({documents.length})</span>
+            <FileCheck className="h-3.5 w-3.5" />
+            <span>Documents ({documents.length})</span>
           </button>
 
           <button
-            onClick={() => setActiveTab('database')}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 transition ${
-              activeTab === 'database' ? 'bg-purple-900 text-white shadow-xs' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+            onClick={() => setActiveTab('exams')}
+            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 transition tabular-nums ${
+              activeTab === 'exams' ? 'bg-purple-900 text-white shadow-xs' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
             }`}
           >
-            <Database className="h-4 w-4" />
-            <span>Master Database Explorer</span>
+            <Award className="h-4 w-4" />
+            <span>
+              Written Exams ({vacancies.filter((v) => (v.examQuestionCount ?? v.examQuestions?.length ?? 0) > 0).length}/{vacancies.length})
+            </span>
           </button>
         </div>
 
         <button
           onClick={loadData}
-          className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          <span>Refresh Data</span>
+          <span>Refresh</span>
         </button>
       </div>
 
@@ -1244,7 +919,10 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
             </div>
 
             <button
-              onClick={() => setShowCreateStaffModal(true)}
+              onClick={() => {
+                resetCreateStaffForm();
+                setShowCreateStaffModal(true);
+              }}
               className="flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-purple-900 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-purple-950 transition"
             >
               <UserPlus className="h-4 w-4" />
@@ -1252,41 +930,42 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
             </button>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-            <table className="w-full text-left text-xs">
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
+            <table className="w-full min-w-[780px] text-left text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                 <tr>
-                  <th className="px-4 py-3 font-bold">User Name & ID</th>
-                  <th className="px-4 py-3 font-bold">Email Address</th>
-                  <th className="px-4 py-3 font-bold">System Role</th>
-                  <th className="px-4 py-3 font-bold">Registration Date</th>
+                  <th className="px-4 py-3 font-bold">Name & Staff ID</th>
+                  <th className="px-4 py-3 font-bold">Contact</th>
+                  <th className="px-4 py-3 font-bold">Department & Position</th>
+                  <th className="px-4 py-3 font-bold">Role & Status</th>
+                  <th className="px-4 py-3 font-bold">Joined</th>
                   <th className="px-4 py-3 font-bold text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {users.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                    <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
                       No users found.
                     </td>
                   </tr>
                 ) : (
                   users.map((u, idx) => {
                     const seqPadded = String(idx + 1).padStart(2, '0');
-                    const code = `USR-${seqPadded}`;
+                    const displayCode = u.employeeId || `USR-${seqPadded}`;
+                    const isInactive = u.status === 'Inactive';
                     return (
-                      <tr key={u.id} className="hover:bg-slate-50/70 transition">
+                      <tr key={u.id} className={`hover:bg-slate-50/70 transition ${isInactive ? 'opacity-65' : ''}`}>
                         <td className="px-4 py-3">
-                          <div className="flex items-center gap-2">
-                            <span className="rounded-md bg-purple-100 text-purple-900 font-mono font-bold text-xs px-2 py-0.5">
-                              #{seqPadded}
-                            </span>
-                            <span className="font-bold text-slate-900">{u.fullName}</span>
-                          </div>
-                          <div className="mt-1 flex items-center gap-1.5 text-[10px] text-slate-400 font-mono">
-                            <span className="text-purple-700 font-semibold">{code}</span>
-                            <span>•</span>
-                            <span className="truncate max-w-[140px]">{u.id}</span>
+                          <div className="font-bold text-slate-900">{u.fullName}</div>
+                          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500 font-mono tabular-nums">
+                            <span className="text-purple-800 font-semibold">{displayCode}</span>
+                            {u.location && (
+                              <>
+                                <span>·</span>
+                                <span className="font-sans text-slate-500">{u.location}</span>
+                              </>
+                            )}
                             <button
                               type="button"
                               onClick={() => {
@@ -1294,75 +973,81 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                                 setCopiedId(u.id);
                                 setTimeout(() => setCopiedId(null), 1500);
                               }}
-                              className="text-slate-400 hover:text-slate-700 transition p-0.5 rounded"
-                              title={`Copy UUID: ${u.id}`}
+                              className="text-slate-300 hover:text-slate-700 transition p-0.5 rounded"
+                              title={`Copy User ID: ${u.id}`}
                             >
                               {copiedId === u.id ? <Check className="h-3 w-3 text-emerald-600 inline" /> : <Copy className="h-3 w-3 inline" />}
                             </button>
                           </div>
                         </td>
-                      <td className="px-4 py-3 font-mono text-slate-700">{u.email}</td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-bold border ${
-                            u.role === 'system_admin'
-                              ? 'bg-purple-50 text-purple-800 border-purple-200'
-                              : u.role === 'hr_admin'
-                              ? 'bg-blue-50 text-blue-800 border-blue-200'
-                              : u.role === 'hr_employee'
-                              ? 'bg-teal-50 text-teal-800 border-teal-200'
-                              : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                          }`}
-                        >
-                          {u.role}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-slate-500">
-                        {u.createdAt ? new Date(u.createdAt).toLocaleDateString() : 'N/A'}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            onClick={() => handleStartEditUser(u)}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-purple-700 transition"
-                            title="Edit User Profile & Role"
-                          >
-                            <Edit className="h-4 w-4" />
-                          </button>
-                          <button
-                            onClick={() => {
-                              setResettingUser(u);
-                              setNewPasswordVal('');
-                            }}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-amber-50 hover:text-amber-700 transition"
-                            title="Reset User Password"
-                          >
-                            <Key className="h-4 w-4" />
-                          </button>
-                          <button
-                            onClick={() => {
-                              setRawRecordModal({ title: `Raw Database Record: User (${u.email})`, data: u });
-                            }}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-800 transition"
-                            title="View Raw JSON"
-                          >
-                            <Code className="h-4 w-4" />
-                          </button>
-                          {currentUser.id !== u.id && (
-                            <button
-                              onClick={() => handleDeleteUser(u)}
-                              className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition"
-                              title="Delete User Account"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
+                        <td className="px-4 py-3">
+                          <div className="font-mono text-[11px] text-slate-800">{u.email}</div>
+                          <div className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                            {u.phone || <span className="italic text-slate-400">No phone added</span>}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          {u.jobTitle || u.department ? (
+                            <>
+                              <div className="font-semibold text-slate-800">{u.jobTitle || '—'}</div>
+                              <div className="mt-0.5 text-[11px] text-slate-500">{u.department || '—'}</div>
+                            </>
+                          ) : (
+                            <span className="text-slate-400">—</span>
                           )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-800">{ROLE_LABELS[u.role] || u.role}</div>
+                          <div className={`mt-0.5 text-[11px] font-medium ${isInactive ? 'text-rose-600' : 'text-emerald-700'}`}>
+                            {isInactive ? 'Inactive' : 'Active'}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-slate-500 tabular-nums">
+                          {u.createdAt ? new Date(u.createdAt).toLocaleDateString() : 'N/A'}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              onClick={() => handleStartEditUser(u)}
+                              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-purple-700 transition"
+                              title="Edit User Profile & Role"
+                            >
+                              <Edit className="h-4 w-4" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                setResettingUser(u);
+                                setNewPasswordVal('');
+                              }}
+                              className="rounded-lg p-1.5 text-slate-400 hover:bg-amber-50 hover:text-amber-700 transition"
+                              title="Reset User Password"
+                            >
+                              <Key className="h-4 w-4" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                setRawRecordModal({ title: `User Record (${u.email})`, data: u });
+                              }}
+                              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-800 transition"
+                              title="View Raw JSON"
+                            >
+                              <Code className="h-4 w-4" />
+                            </button>
+                            {currentUser.id !== u.id && (
+                              <button
+                                onClick={() => handleDeleteUser(u)}
+                                className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition"
+                                title="Delete User Account"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -1511,9 +1196,53 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                         </span>
                         {getDeadlineBadge(v.deadline)}
                       </div>
+
+                      <div className="mt-2.5 flex items-center justify-between rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-[11px]">
+                        <span className="font-semibold text-slate-600">Written Exam:</span>
+                        {(v.examQuestionCount ?? v.examQuestions?.length ?? 0) > 0 ? (
+                          <span className="font-bold text-emerald-700">
+                            {v.examQuestionCount ?? v.examQuestions?.length} Qs Uploaded
+                          </span>
+                        ) : (
+                          <span className="font-bold text-amber-700">Not Uploaded</span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="mt-4 flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-100 pt-3 text-xs">
+                      <button
+                        onClick={() => setManagingExamVacancy(v)}
+                        className="flex items-center gap-1 rounded-lg border border-purple-300 bg-purple-900 px-2.5 py-1 text-xs font-bold text-white hover:bg-purple-950 transition shadow-2xs"
+                        title="Upload written exam questions (.PDF, image, .CSV, .JSON, .TXT or builder) and control result visibility"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        <span>Manage Exam ({v.examQuestionCount ?? v.examQuestions?.length ?? 0})</span>
+                      </button>
+
+                      {(v.examQuestionCount ?? v.examQuestions?.length ?? 0) > 0 && (
+                        <button
+                          onClick={() => setPreviewExamVacancy(v)}
+                          className="flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-800 transition shadow-2xs"
+                          title="Start and display the uploaded written exam"
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                          <span>Start Exam</span>
+                        </button>
+                      )}
+
+                      <button
+                        onClick={() => handleToggleVacancyScoreVisibility(v)}
+                        className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition border ${
+                          v.hideExamScore
+                            ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                        }`}
+                        title={v.hideExamScore ? 'Exam scores are currently hidden from applicants. Click to make visible.' : 'Exam scores are visible to applicants. Click to hide.'}
+                      >
+                        {v.hideExamScore ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                        <span>{v.hideExamScore ? 'Result Hidden' : 'Result Visible'}</span>
+                      </button>
+
                       <button
                         onClick={() => handleToggleVacancyStatus(v)}
                         className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition border ${
@@ -1619,6 +1348,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   <th className="px-4 py-3 font-bold">Candidate</th>
                   <th className="px-4 py-3 font-bold">Applied Vacancy</th>
                   <th className="px-4 py-3 font-bold">Hiring Stage</th>
+                  <th className="px-4 py-3 font-bold">Written Exam</th>
                   <th className="px-4 py-3 font-bold">Verification</th>
                   <th className="px-4 py-3 font-bold">Date</th>
                   <th className="px-4 py-3 font-bold text-right">Admin Actions</th>
@@ -1627,7 +1357,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
               <tbody className="divide-y divide-slate-100">
                 {filteredApplications.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                    <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
                       No applications found.
                     </td>
                   </tr>
@@ -1669,6 +1399,40 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                         <span className="rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 border border-emerald-200">
                           {app.status}
                         </span>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {app.examStatus === 'Completed' ? (
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-bold font-mono border ${
+                                  (app.examPercentage ?? app.examScore ?? 0) >= 60
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                                }`}
+                              >
+                                <Award className="h-3 w-3" />
+                                {app.examPercentage ?? app.examScore ?? 0}%
+                              </span>
+                              {app.examHideScore && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200"
+                                  title="Score hidden from applicant"
+                                >
+                                  <EyeOff className="h-2.5 w-2.5" /> Hidden
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              onClick={() => setReviewingExamApp(app)}
+                              className="text-[11px] font-semibold text-purple-800 hover:underline flex items-center gap-1"
+                            >
+                              <Eye className="h-3 w-3" /> Inspect / Toggle Hide
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-400 font-medium">Not Taken</span>
+                        )}
                       </td>
                       <td className="px-4 py-3.5">
                         <span
@@ -1872,459 +1636,183 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
         </div>
       )}
 
-      {/* ---------------- Tab 5: Master Database Explorer & SQL Runner ---------------- */}
-      {activeTab === 'database' && (
-        <div className="space-y-6">
-          {/* Database System Architecture Banner */}
-          <div className="rounded-3xl border border-purple-200 bg-linear-to-r from-purple-950 via-slate-900 to-emerald-950 p-6 md:p-8 text-white shadow-xl">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="flex items-start gap-4">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                  <Server className="h-6 w-6" />
-                </div>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-xl font-black tracking-tight">PostgreSQL Relational Database</h3>
-                    <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300 border border-emerald-400/30">
-                      Cloud SQL Ready • Drizzle ORM
-                    </span>
-                    <span className="rounded-full bg-purple-500/20 px-2.5 py-0.5 text-[11px] font-bold text-purple-300 border border-purple-400/30">
-                      Port 5432 • pg.Pool
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-300 mt-1 max-w-2xl">
-                    Primary relational database for <strong>Vacancy</strong>. Schemas defined in <code className="text-emerald-300">src/db/schema.ts</code>, queries managed in <code className="text-emerald-300">server.ts</code>.
-                  </p>
-                </div>
-              </div>
+      {/* ---------------- Tab 5: Written Exams Upload, Visibility & Compliance Audit ---------------- */}
+      {activeTab === 'exams' && (
+        <div className="space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Written Exam Management & Compliance Audit
+              </h3>
+              <p className="text-xs text-slate-500">
+                Upload written exam questions, control applicant score visibility, and inspect the tamper-evident SHA-256 compliance audit log.
+              </p>
+            </div>
 
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="flex items-center rounded-xl border border-slate-200 bg-slate-100 p-1">
                 <button
-                  onClick={handleSyncHealth}
-                  disabled={syncLoading}
-                  className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-500 transition disabled:opacity-50"
+                  onClick={() => setExamSubTab('setup')}
+                  className={`rounded-lg px-3.5 py-1.5 font-bold transition ${
+                    examSubTab === 'setup'
+                      ? 'bg-purple-900 text-white shadow-xs'
+                      : 'text-slate-700 hover:text-slate-900'
+                  }`}
                 >
-                  <RefreshCw className={`h-4 w-4 ${syncLoading ? 'animate-spin' : ''}`} />
-                  <span>{syncLoading ? 'Synchronizing...' : 'Run Database Sync & Repair'}</span>
+                  Exam Setup & Uploads
+                </button>
+                <button
+                  onClick={() => setExamSubTab('audit')}
+                  className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 font-bold transition ${
+                    examSubTab === 'audit'
+                      ? 'bg-purple-900 text-white shadow-xs'
+                      : 'text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  <Shield className="h-3.5 w-3.5" />
+                  <span>Compliance Audit Log</span>
                 </button>
               </div>
-            </div>
 
-            {/* Quick Metrics Bar */}
-            <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-white/10 text-xs">
-              <div className="rounded-xl bg-white/5 p-3 border border-white/10">
-                <div className="text-slate-400 font-semibold">Table: users</div>
-                <div className="text-lg font-bold text-white mt-0.5">{users.length} accounts</div>
-              </div>
-              <div className="rounded-xl bg-white/5 p-3 border border-white/10">
-                <div className="text-slate-400 font-semibold">Table: vacancies</div>
-                <div className="text-lg font-bold text-white mt-0.5">{vacancies.length} positions</div>
-              </div>
-              <div className="rounded-xl bg-white/5 p-3 border border-white/10">
-                <div className="text-slate-400 font-semibold">Table: applications</div>
-                <div className="text-lg font-bold text-white mt-0.5">{applications.length} candidates</div>
-              </div>
-              <div className="rounded-xl bg-white/5 p-3 border border-white/10">
-                <div className="text-slate-400 font-semibold">Table: documents</div>
-                <div className="text-lg font-bold text-white mt-0.5">{documents.length} files</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Sub-Navigation Switcher */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setDbSubView('tables')}
-                className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                  dbSubView === 'tables'
-                    ? 'bg-purple-900 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                <Table className="h-4 w-4" />
-                <span>Live Table Records</span>
-              </button>
-
-              <button
-                onClick={() => setDbSubView('query_reference')}
-                className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                  dbSubView === 'query_reference'
-                    ? 'bg-purple-900 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                <Code className="h-4 w-4" />
-                <span>SQL Queries of Each Table</span>
-              </button>
-
-              <button
-                onClick={() => setDbSubView('sql_console')}
-                className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                  dbSubView === 'sql_console'
-                    ? 'bg-emerald-700 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                <Terminal className="h-4 w-4" />
-                <span>Interactive SQL Query Runner</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setDbSubView('supabase_migration');
-                  loadSupabaseMigration();
-                }}
-                className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                  dbSubView === 'supabase_migration'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
-                }`}
-              >
-                <Server className="h-4 w-4" />
-                <span>⚡ Convert to Supabase</span>
-              </button>
+              {examSubTab === 'setup' && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => setExamTabFilter('all')}
+                    className={`rounded-lg px-3 py-1.5 font-bold border transition ${
+                      examTabFilter === 'all'
+                        ? 'bg-purple-900 text-white border-purple-900'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    All ({vacancies.length})
+                  </button>
+                  <button
+                    onClick={() => setExamTabFilter('closed')}
+                    className={`rounded-lg px-3 py-1.5 font-bold border transition ${
+                      examTabFilter === 'closed'
+                        ? 'bg-amber-600 text-white border-amber-600'
+                        : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                    }`}
+                  >
+                    Deadline Finished ({vacancies.filter((v) => isVacancyClosed(v)).length})
+                  </button>
+                  <button
+                    onClick={() => setExamTabFilter('open')}
+                    className={`rounded-lg px-3 py-1.5 font-bold border transition ${
+                      examTabFilter === 'open'
+                        ? 'bg-emerald-700 text-white border-emerald-700'
+                        : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                    }`}
+                  >
+                    Open ({vacancies.filter((v) => !isVacancyClosed(v)).length})
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* ---------------- Sub-View 1: Live Records Explorer ---------------- */}
-          {dbSubView === 'tables' && (
-            <div className="space-y-4">
-              {/* Table Selector Bar */}
-              <div className="flex flex-wrap gap-2 text-xs font-bold">
-            <button
-              onClick={() => setSelectedDbTable('users')}
-              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 transition ${
-                selectedDbTable === 'users' ? 'bg-purple-900 text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              <Users className="h-3.5 w-3.5" />
-              <span>Table: users ({users.length} rows)</span>
-            </button>
-
-            <button
-              onClick={() => setSelectedDbTable('vacancies')}
-              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 transition ${
-                selectedDbTable === 'vacancies' ? 'bg-purple-900 text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              <Briefcase className="h-3.5 w-3.5" />
-              <span>Table: vacancies ({vacancies.length} rows)</span>
-            </button>
-
-            <button
-              onClick={() => setSelectedDbTable('applications')}
-              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 transition ${
-                selectedDbTable === 'applications' ? 'bg-purple-900 text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              <FileText className="h-3.5 w-3.5" />
-              <span>Table: applications ({applications.length} rows)</span>
-            </button>
-
-            <button
-              onClick={() => setSelectedDbTable('documents')}
-              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 transition ${
-                selectedDbTable === 'documents' ? 'bg-purple-900 text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              <FileCheck className="h-3.5 w-3.5" />
-              <span>Table: documents ({documents.length} rows)</span>
-            </button>
-          </div>
-
-          {/* Raw Records Table View */}
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
+          {examSubTab === 'audit' ? (
+            <ExamAuditLogPanel vacancies={vacancies} />
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 font-mono">
-                {selectedDbTable === 'users' ? (
-                  <tr>
-                    <th className="px-4 py-3">id (seq 01, 02...)</th>
-                    <th className="px-4 py-3">full_name</th>
-                    <th className="px-4 py-3">email</th>
-                    <th className="px-4 py-3">role</th>
-                    <th className="px-4 py-3">created_at</th>
-                    <th className="px-4 py-3 text-right">actions</th>
-                  </tr>
-                ) : selectedDbTable === 'vacancies' ? (
-                  <tr>
-                    <th className="px-4 py-3">id (seq 01, 02...)</th>
-                    <th className="px-4 py-3">title</th>
-                    <th className="px-4 py-3">department</th>
-                    <th className="px-4 py-3">salary_budget & negotiations</th>
-                    <th className="px-4 py-3">status</th>
-                    <th className="px-4 py-3">deadline</th>
-                    <th className="px-4 py-3">portal_visibility</th>
-                    <th className="px-4 py-3 text-right">actions</th>
-                  </tr>
-                ) : selectedDbTable === 'applications' ? (
-                  <tr>
-                    <th className="px-4 py-3">id (seq 01, 02...)</th>
-                    <th className="px-4 py-3">applicant_name</th>
-                    <th className="px-4 py-3">vacancy_title</th>
-                    <th className="px-4 py-3">expected_salary & negotiations</th>
-                    <th className="px-4 py-3">status</th>
-                    <th className="px-4 py-3">verification_score</th>
-                    <th className="px-4 py-3 text-right">actions</th>
-                  </tr>
-                ) : (
-                  <tr>
-                    <th className="px-4 py-3">id (seq 01, 02...)</th>
-                    <th className="px-4 py-3">file_name</th>
-                    <th className="px-4 py-3">document_type</th>
-                    <th className="px-4 py-3">status</th>
-                    <th className="px-4 py-3">applicant</th>
-                    <th className="px-4 py-3 text-right">actions</th>
-                  </tr>
-                )}
+              <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                <tr>
+                  <th className="px-4 py-3 font-bold">Vacancy Position</th>
+                  <th className="px-4 py-3 font-bold">Application Deadline</th>
+                  <th className="px-4 py-3 font-bold">Applicants / Exam Taken</th>
+                  <th className="px-4 py-3 font-bold">Exam Questions Status</th>
+                  <th className="px-4 py-3 font-bold">Applicant Result Visibility</th>
+                  <th className="px-4 py-3 font-bold text-right">Upload / Actions</th>
+                </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
-                {selectedDbTable === 'users' &&
-                  users.map((row, idx) => {
-                    const seqPadded = String(idx + 1).padStart(2, '0');
-                    const code = `USR-${seqPadded}`;
-                    return (
-                      <tr key={row.id} className="hover:bg-slate-50/80">
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-1.5 font-mono">
-                            <span className="inline-flex items-center rounded-md bg-purple-100 text-purple-900 font-bold px-2 py-0.5 text-xs">
-                              {seqPadded}
-                            </span>
-                            <span className="text-[10px] text-purple-700 font-semibold font-mono">({code})</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard.writeText(row.id);
-                                setCopiedId(row.id);
-                                setTimeout(() => setCopiedId(null), 1500);
-                              }}
-                              className="text-slate-400 hover:text-slate-700 p-0.5 rounded transition"
-                              title={`Copy UUID: ${row.id}`}
-                            >
-                              {copiedId === row.id ? (
-                                <Check className="h-3 w-3 text-emerald-600 inline" />
-                              ) : (
-                                <Copy className="h-3 w-3 inline" />
-                              )}
-                            </button>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 font-sans font-bold text-slate-900">{row.fullName}</td>
-                        <td className="px-4 py-3 text-slate-700">{row.email}</td>
-                        <td className="px-4 py-3 font-sans font-semibold text-purple-700">{row.role}</td>
-                        <td className="px-4 py-3 text-slate-400">{row.createdAt ? new Date(row.createdAt).toLocaleDateString() : 'N/A'}</td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              onClick={() => handleStartEditUser(row)}
-                              className="rounded bg-purple-50 px-2 py-1 font-sans text-purple-700 hover:bg-purple-100"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              onClick={() => setRawRecordModal({ title: `Record users [${row.id}]`, data: row })}
-                              className="rounded bg-slate-100 px-2 py-1 text-slate-700 hover:bg-slate-200"
-                            >
-                              JSON
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+              <tbody className="divide-y divide-slate-100">
+                {vacancies
+                  .filter((v) => {
+                    const closed = isVacancyClosed(v);
+                    if (examTabFilter === 'closed') return closed;
+                    if (examTabFilter === 'open') return !closed;
+                    return true;
+                  })
+                  .sort((a, b) => Number(isVacancyClosed(b)) - Number(isVacancyClosed(a)))
+                  .map((v, idx) => {
+                    const closed = isVacancyClosed(v);
+                    const qCount = v.examQuestionCount ?? v.examQuestions?.length ?? 0;
+                    const vacApps = applications.filter((a) => String(a.vacancyId) === String(v.id));
+                    const completedExamsCount = vacApps.filter((a) => a.examStatus === 'Completed').length;
+                    const seqPadded = v.seqId || String(idx + 1).padStart(2, '0');
+                    const code = v.jobCode || `VAC-${seqPadded}`;
 
-                {selectedDbTable === 'vacancies' &&
-                  vacancies.map((row, idx) => {
-                    const closed = isVacancyClosed(row);
-                    const seqPadded = row.seqId || String(idx + 1).padStart(2, '0');
-                    const code = row.jobCode || `VAC-${seqPadded}`;
                     return (
-                      <tr key={row.id} className="hover:bg-slate-50/80">
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-1.5 font-mono">
-                            <span className="inline-flex items-center rounded-md bg-emerald-100 text-emerald-900 font-bold px-2 py-0.5 text-xs">
-                              {seqPadded}
+                      <tr key={v.id} className="hover:bg-slate-50/70 transition">
+                        <td className="px-4 py-3.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="rounded bg-purple-100 text-purple-900 font-mono font-bold text-[10px] px-1.5 py-0.5">
+                              {code}
                             </span>
-                            <span className="text-[10px] text-emerald-700 font-semibold font-mono">({code})</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard.writeText(row.id);
-                                setCopiedId(row.id);
-                                setTimeout(() => setCopiedId(null), 1500);
-                              }}
-                              className="text-slate-400 hover:text-slate-700 p-0.5 rounded transition"
-                              title={`Copy UUID: ${row.id}`}
-                            >
-                              {copiedId === row.id ? (
-                                <Check className="h-3 w-3 text-emerald-600 inline" />
-                              ) : (
-                                <Copy className="h-3 w-3 inline" />
-                              )}
-                            </button>
+                            <span className="font-bold text-slate-900">{v.title}</span>
                           </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">{v.department} • {v.location}</div>
                         </td>
-                        <td className="px-4 py-3 font-sans font-bold text-slate-900">{row.title}</td>
-                        <td className="px-4 py-3 font-sans text-slate-700">{row.department}</td>
-                        <td className="px-4 py-3 font-sans">
-                          <div className="font-semibold text-emerald-900 text-[11px]">{row.salaryRange || 'Competitive ETB'}</div>
-                          <span className={`inline-block mt-0.5 rounded px-1.5 py-0.2 text-[9px] font-bold ${
-                            row.isNegotiable !== false
-                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                              : 'bg-slate-100 text-slate-600 border border-slate-200'
-                          }`}>
-                            {row.isNegotiable !== false ? '✓ Negotiable' : 'Fixed Budget'}
+                        <td className="px-4 py-3.5">
+                          <div className="font-semibold text-slate-800">{formatDeadline(v.deadline)}</div>
+                          <span
+                            className={`mt-1 inline-block rounded px-2 py-0.5 text-[10px] font-bold border ${
+                              closed
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            }`}
+                          >
+                            {closed ? 'Deadline Finished' : 'Accepting Applications'}
                           </span>
                         </td>
-                        <td className="px-4 py-3 font-sans font-bold text-slate-800">{row.status}</td>
-                        <td className="px-4 py-3 text-slate-400">{formatDeadline(row.deadline)}</td>
-                        <td className="px-4 py-3 font-sans">
-                          {closed ? (
-                            <span className="inline-block rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                              Deadline Closed (Stored in DB)
+                        <td className="px-4 py-3.5">
+                          <div className="font-bold text-slate-800">{vacApps.length} Applied</div>
+                          <div className="text-[11px] text-slate-500">{completedExamsCount} Completed Exam</div>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          {qCount > 0 ? (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 border border-emerald-200">
+                              <CheckCircle className="h-3.5 w-3.5" />
+                              {qCount} Questions Ready ({v.examDurationMinutes || 25}m)
                             </span>
                           ) : (
-                            <span className="inline-block rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                              Active Public Portal
+                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 border border-amber-200">
+                              <AlertTriangle className="h-3.5 w-3.5" />
+                              No Questions Uploaded
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              onClick={() => handleStartEditVacancy(row)}
-                              className="rounded bg-purple-50 px-2 py-1 font-sans text-purple-700 hover:bg-purple-100"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              onClick={() => setRawRecordModal({ title: `Record vacancies [${row.id}]`, data: row })}
-                              className="rounded bg-slate-100 px-2 py-1 text-slate-700 hover:bg-slate-200"
-                            >
-                              JSON
-                            </button>
-                          </div>
+                        <td className="px-4 py-3.5">
+                          <button
+                            onClick={() => handleToggleVacancyScoreVisibility(v)}
+                            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold border transition ${
+                              v.hideExamScore
+                                ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                                : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                            }`}
+                          >
+                            {v.hideExamScore ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                            <span>{v.hideExamScore ? 'Result Hidden' : 'Result Visible'}</span>
+                          </button>
                         </td>
-                      </tr>
-                    );
-                  })}
-
-                {selectedDbTable === 'applications' &&
-                  applications.map((row, idx) => {
-                    const seqPadded = row.seqId || String(idx + 1).padStart(2, '0');
-                    const code = row.appCode || `APP-${seqPadded}`;
-                    return (
-                      <tr key={row.id} className="hover:bg-slate-50/80">
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-1.5 font-mono">
-                            <span className="inline-flex items-center rounded-md bg-blue-100 text-blue-900 font-bold px-2 py-0.5 text-xs">
-                              {seqPadded}
-                            </span>
-                            <span className="text-[10px] text-blue-700 font-semibold font-mono">({code})</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard.writeText(row.id);
-                                setCopiedId(row.id);
-                                setTimeout(() => setCopiedId(null), 1500);
-                              }}
-                              className="text-slate-400 hover:text-slate-700 p-0.5 rounded transition"
-                              title={`Copy UUID: ${row.id}`}
-                            >
-                              {copiedId === row.id ? (
-                                <Check className="h-3 w-3 text-emerald-600 inline" />
-                              ) : (
-                                <Copy className="h-3 w-3 inline" />
-                              )}
-                            </button>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 font-sans font-bold text-slate-900">{row.applicantName}</td>
-                        <td className="px-4 py-3 font-sans text-slate-700">{row.vacancyTitle}</td>
-                        <td className="px-4 py-3 font-sans">
-                          <div className="font-bold text-emerald-900 text-[11px]">{row.expectedSalary || 'Negotiable (ETB)'}</div>
-                          <div className="flex items-center gap-1 mt-0.5">
-                            <span className={`rounded px-1.5 py-0.2 text-[9px] font-bold ${
-                              row.isSalaryNegotiable !== false
-                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                                : 'bg-slate-100 text-slate-600 border border-slate-200'
-                            }`}>
-                              {row.salaryNegotiationPreference || (row.isSalaryNegotiable !== false ? 'Negotiable' : 'Fixed')}
-                            </span>
-                            {row.noticePeriod && (
-                              <span className="text-[9px] text-slate-500 font-mono">• {row.noticePeriod}</span>
+                        <td className="px-4 py-3.5 text-right">
+                          <div className="inline-flex items-center justify-end gap-2">
+                            {qCount > 0 && (
+                              <button
+                                onClick={() => setPreviewExamVacancy(v)}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-800 transition"
+                              >
+                                <Play className="h-3.5 w-3.5" />
+                                <span>Start Exam</span>
+                              </button>
                             )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 font-sans font-bold text-emerald-700">{row.status}</td>
-                        <td className="px-4 py-3 text-slate-700">{row.verificationScore ?? 75}%</td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
                             <button
-                              onClick={() => handleStartEditApplication(row)}
-                              className="rounded bg-purple-50 px-2 py-1 font-sans text-purple-700 hover:bg-purple-100"
+                              onClick={() => setManagingExamVacancy(v)}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-purple-900 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-purple-950 transition"
                             >
-                              Edit
-                            </button>
-                            <button
-                              onClick={() => setRawRecordModal({ title: `Record applications [${row.id}]`, data: row })}
-                              className="rounded bg-slate-100 px-2 py-1 text-slate-700 hover:bg-slate-200"
-                            >
-                              JSON
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-
-                {selectedDbTable === 'documents' &&
-                  documents.map((row, idx) => {
-                    const seqPadded = String(idx + 1).padStart(2, '0');
-                    const code = `DOC-${seqPadded}`;
-                    return (
-                      <tr key={row.id} className="hover:bg-slate-50/80">
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-1.5 font-mono">
-                            <span className="inline-flex items-center rounded-md bg-purple-100 text-purple-900 font-bold px-2 py-0.5 text-xs">
-                              {seqPadded}
-                            </span>
-                            <span className="text-[10px] text-purple-700 font-semibold font-mono">({code})</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard.writeText(row.id);
-                                setCopiedId(row.id);
-                                setTimeout(() => setCopiedId(null), 1500);
-                              }}
-                              className="text-slate-400 hover:text-slate-700 p-0.5 rounded transition"
-                              title={`Copy UUID: ${row.id}`}
-                            >
-                              {copiedId === row.id ? (
-                                <Check className="h-3 w-3 text-emerald-600 inline" />
-                              ) : (
-                                <Copy className="h-3 w-3 inline" />
-                              )}
-                            </button>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 font-sans font-bold text-slate-900">{row.file_name || row.fileName}</td>
-                        <td className="px-4 py-3 font-sans text-purple-700">{row.document_type || row.documentType}</td>
-                        <td className="px-4 py-3 font-sans font-bold text-emerald-700">{row.status}</td>
-                        <td className="px-4 py-3 font-sans text-slate-700">{row.applicant_name}</td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              onClick={() => handleStartEditDocument(row)}
-                              className="rounded bg-purple-50 px-2 py-1 font-sans text-purple-700 hover:bg-purple-100"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              onClick={() => setRawRecordModal({ title: `Record documents [${row.id}]`, data: row })}
-                              className="rounded bg-slate-100 px-2 py-1 text-slate-700 hover:bg-slate-200"
-                            >
-                              JSON
+                              <Upload className="h-3.5 w-3.5" />
+                              <span>{qCount > 0 ? 'Edit / Upload Exam' : 'Upload Exam'}</span>
                             </button>
                           </div>
                         </td>
@@ -2334,647 +1822,9 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
               </tbody>
             </table>
           </div>
-        </div>
-      )}
-
-      {/* ---------------- Sub-View 2: SQL Queries by Table ---------------- */}
-      {dbSubView === 'query_reference' && (
-        <div className="space-y-6">
-          {/* Table Selector */}
-          <div className="flex flex-wrap gap-2 text-xs font-bold">
-            {Object.keys(TABLE_QUERIES).map((tblKey) => (
-              <button
-                key={tblKey}
-                onClick={() => setSelectedDbTable(tblKey as any)}
-                className={`rounded-xl px-4 py-2 transition ${
-                  selectedDbTable === tblKey
-                    ? 'bg-purple-900 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                Table: {tblKey} ({TABLE_QUERIES[tblKey].queries.length} queries)
-              </button>
-            ))}
-          </div>
-
-          {/* Table Schema Card */}
-          {TABLE_QUERIES[selectedDbTable] && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                <div>
-                  <h4 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <span>Schema for table:</span>
-                    <code className="rounded bg-purple-50 px-2 py-0.5 text-purple-900 font-mono text-sm">
-                      {TABLE_QUERIES[selectedDbTable].name}
-                    </code>
-                  </h4>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {TABLE_QUERIES[selectedDbTable].description}
-                  </p>
-                </div>
-
-                <div className="text-right text-[11px] text-slate-500 font-mono">
-                  <div>Defined in: <span className="font-semibold text-slate-800">{TABLE_QUERIES[selectedDbTable].schemaFile}</span></div>
-                  <div>Handlers in: <span className="font-semibold text-emerald-800">{TABLE_QUERIES[selectedDbTable].serverFile}</span></div>
-                </div>
-              </div>
-
-              {/* Columns Definition */}
-              <div>
-                <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Column Definitions</h5>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
-                  {TABLE_QUERIES[selectedDbTable].columns.map((col, idx) => (
-                    <div key={idx} className="rounded-xl border border-slate-100 bg-slate-50/60 p-2.5 text-xs">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-mono font-bold text-slate-900">{col.name}</span>
-                        <span className="font-mono text-[10px] text-purple-700 font-semibold">{col.type}</span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 mt-1">{col.desc}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Queries in this Table */}
-              <div className="pt-2">
-                <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-                  Application Queries ({TABLE_QUERIES[selectedDbTable].queries.length})
-                </h5>
-
-                <div className="space-y-4">
-                  {TABLE_QUERIES[selectedDbTable].queries.map((q) => (
-                    <div key={q.id} className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`rounded px-2 py-0.5 text-[10px] font-black uppercase font-mono ${
-                              q.type === 'SELECT'
-                                ? 'bg-blue-100 text-blue-800 border border-blue-200'
-                                : q.type === 'INSERT'
-                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                                : q.type === 'UPDATE'
-                                ? 'bg-purple-100 text-purple-800 border border-purple-200'
-                                : 'bg-rose-100 text-rose-800 border border-rose-200'
-                            }`}
-                          >
-                            {q.type}
-                          </span>
-                          <span className="font-bold text-slate-900 text-xs">{q.title}</span>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] font-mono text-slate-500">{q.codeLocation}</span>
-                          <button
-                            onClick={() => {
-                              navigator.clipboard.writeText(q.sql);
-                              setCopiedQueryId(q.id);
-                              setTimeout(() => setCopiedQueryId(null), 2000);
-                            }}
-                            className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 transition"
-                            title="Copy SQL"
-                          >
-                            {copiedQueryId === q.id ? (
-                              <>
-                                <Check className="h-3 w-3 text-emerald-600" />
-                                <span className="text-emerald-700">Copied!</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3 w-3 text-slate-400" />
-                                <span>Copy</span>
-                              </>
-                            )}
-                          </button>
-
-                          <button
-                            onClick={() => {
-                              setSqlConsoleInput(q.sql);
-                              setDbSubView('sql_console');
-                              handleExecuteSql(q.sql);
-                            }}
-                            className="flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1 text-[11px] font-bold text-white hover:bg-emerald-800 transition shadow-xs"
-                          >
-                            <Play className="h-3 w-3 fill-current" />
-                            <span>Run Live</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      <p className="text-xs text-slate-600 mb-2">{q.purpose}</p>
-
-                      <div className="relative rounded-xl bg-slate-900 p-3 text-emerald-300 font-mono text-[11px] overflow-x-auto">
-                        <pre className="whitespace-pre-wrap">{q.sql}</pre>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
           )}
         </div>
       )}
-
-      {/* ---------------- Sub-View 3: Interactive SQL Query Runner ---------------- */}
-      {dbSubView === 'sql_console' && (
-        <div className="space-y-5">
-          {/* Presets Header */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-            <div className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-              Quick Query Presets (Click to Load & Run):
-            </div>
-            <div className="flex flex-wrap gap-2 text-xs">
-              <button
-                onClick={() => {
-                  const q = 'SELECT id, email, full_name, role, created_at FROM users ORDER BY created_at DESC LIMIT 10;';
-                  setSqlConsoleInput(q);
-                  handleExecuteSql(q);
-                }}
-                className="rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1.5 font-mono text-[11px] text-purple-900 hover:bg-purple-100 transition"
-              >
-                SELECT * FROM users
-              </button>
-
-              <button
-                onClick={() => {
-                  const q = "SELECT id, title, department, deadline, status FROM vacancies WHERE status = 'Open' AND (deadline IS NULL OR deadline >= NOW()) ORDER BY created_at DESC;";
-                  setSqlConsoleInput(q);
-                  handleExecuteSql(q);
-                }}
-                className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono text-[11px] text-emerald-900 hover:bg-emerald-100 transition"
-              >
-                Active Public Vacancies (Deadline &gt;= NOW)
-              </button>
-
-              <button
-                onClick={() => {
-                  const q = "SELECT id, title, department, deadline, status FROM vacancies WHERE status = 'Closed' OR (deadline IS NOT NULL AND deadline < NOW()) ORDER BY deadline DESC;";
-                  setSqlConsoleInput(q);
-                  handleExecuteSql(q);
-                }}
-                className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 font-mono text-[11px] text-amber-900 hover:bg-amber-100 transition"
-              >
-                Closed / Expired Vacancies (Stored in DB)
-              </button>
-
-              <button
-                onClick={() => {
-                  const q = "SELECT a.applicant_name, a.applicant_email, a.status, a.verification_score, v.title FROM applications a JOIN vacancies v ON a.vacancy_id = v.id ORDER BY a.created_at DESC LIMIT 10;";
-                  setSqlConsoleInput(q);
-                  handleExecuteSql(q);
-                }}
-                className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 font-mono text-[11px] text-blue-900 hover:bg-blue-100 transition"
-              >
-                Applications JOIN Vacancies
-              </button>
-
-              <button
-                onClick={() => {
-                  const q = "SELECT document_type, status, COUNT(*) as count FROM documents GROUP BY document_type, status;";
-                  setSqlConsoleInput(q);
-                  handleExecuteSql(q);
-                }}
-                className="rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 font-mono text-[11px] text-slate-800 hover:bg-slate-200 transition"
-              >
-                Documents Summary by Status
-              </button>
-
-              <button
-                onClick={() => {
-                  const q = "SELECT id, status, actor_name, comment, created_at FROM application_timeline ORDER BY created_at DESC LIMIT 10;";
-                  setSqlConsoleInput(q);
-                  handleExecuteSql(q);
-                }}
-                className="rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 font-mono text-[11px] text-slate-800 hover:bg-slate-200 transition"
-              >
-                Audit Timeline Events
-              </button>
-            </div>
-          </div>
-
-          {/* SQL Query Editor */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Terminal className="h-4 w-4 text-emerald-700" />
-                <span className="text-xs font-bold text-slate-900">SQL Query Editor</span>
-              </div>
-              <span className="text-[11px] text-slate-400 font-mono">Target: PostgreSQL (pool.query)</span>
-            </div>
-
-            <div className="relative">
-              <textarea
-                rows={4}
-                value={sqlConsoleInput}
-                onChange={(e) => setSqlConsoleInput(e.target.value)}
-                placeholder="Enter valid SQL statement (e.g. SELECT * FROM vacancies;)"
-                className="w-full rounded-xl border border-slate-300 bg-slate-950 p-3.5 font-mono text-xs text-emerald-300 focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] text-slate-500">
-                Press <strong>Execute SQL Query</strong> to run against live database.
-              </span>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    setSqlConsoleInput('');
-                    setSqlQueryResult(null);
-                    setSqlError(null);
-                  }}
-                  className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 transition"
-                >
-                  Clear
-                </button>
-
-                <button
-                  onClick={() => handleExecuteSql()}
-                  disabled={sqlRunning || !sqlConsoleInput.trim()}
-                  className="flex items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-800 transition disabled:opacity-50"
-                >
-                  <Play className={`h-3.5 w-3.5 fill-current ${sqlRunning ? 'animate-spin' : ''}`} />
-                  <span>{sqlRunning ? 'Executing...' : 'Execute SQL Query'}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Query Error Alert */}
-          {sqlError && (
-            <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
-              <div className="flex items-center gap-2 font-bold mb-1">
-                <AlertTriangle className="h-4 w-4 text-rose-600" />
-                <span>SQL Execution Error</span>
-              </div>
-              <pre className="font-mono text-[11px] whitespace-pre-wrap">{sqlError}</pre>
-            </div>
-          )}
-
-          {/* Query Results Table */}
-          {sqlQueryResult && (
-            <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3 text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="rounded-md bg-emerald-100 px-2 py-0.5 font-mono font-bold text-emerald-800 border border-emerald-200 text-[11px]">
-                    200 OK
-                  </span>
-                  <span className="font-bold text-slate-800">
-                    {sqlQueryResult.rowCount ?? (sqlQueryResult.rows?.length || 0)} row(s) returned
-                  </span>
-                  <span className="text-slate-400">•</span>
-                  <span className="text-slate-500 font-mono">
-                    Execution time: {sqlQueryResult.executionTimeMs ?? 5}ms
-                  </span>
-                </div>
-
-                <button
-                  onClick={() => setRawRecordModal({ title: 'Query Results JSON', data: sqlQueryResult.rows })}
-                  className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 transition"
-                >
-                  <Code className="h-3 w-3 text-slate-400" />
-                  <span>Export JSON</span>
-                </button>
-              </div>
-
-              {(!sqlQueryResult.rows || sqlQueryResult.rows.length === 0) ? (
-                <div className="p-8 text-center text-xs text-slate-400">
-                  Query executed successfully with 0 rows returned.
-                </div>
-              ) : (
-                <div className="overflow-x-auto max-h-[500px]">
-                  <table className="w-full text-left text-xs font-mono">
-                    <thead className="sticky top-0 border-b border-slate-200 bg-slate-100 text-slate-700 text-[11px]">
-                      <tr>
-                        {Object.keys(sqlQueryResult.rows[0]).map((headerKey) => (
-                          <th key={headerKey} className="px-4 py-2.5 font-bold">
-                            {headerKey}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-[11px]">
-                      {sqlQueryResult.rows.map((rowItem: any, rIdx: number) => (
-                        <tr key={rIdx} className="hover:bg-slate-50/80 transition">
-                          {Object.keys(sqlQueryResult.rows[0]).map((headerKey) => {
-                            const val = rowItem[headerKey];
-                            const displayVal = typeof val === 'object' && val !== null
-                              ? JSON.stringify(val)
-                              : String(val ?? 'NULL');
-                            return (
-                              <td key={headerKey} className="px-4 py-2 text-slate-700 max-w-xs truncate" title={displayVal}>
-                                {displayVal}
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ---------------- Sub-View 4: Convert / Migrate to Supabase ---------------- */}
-      {dbSubView === 'supabase_migration' && (
-        <div className="space-y-6">
-          {/* Header Banner */}
-          <div className="rounded-3xl border border-emerald-200 bg-gradient-to-br from-emerald-900 via-slate-900 to-purple-950 p-6 text-white shadow-sm">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div>
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 px-3 py-1 text-xs font-semibold text-emerald-300 mb-2">
-                  <Server className="h-3.5 w-3.5" />
-                  <span>Supabase PostgreSQL Migration Engine</span>
-                </div>
-                <h3 className="text-xl font-black tracking-tight text-white">
-                  Convert Your Database into Supabase
-                </h3>
-                <p className="text-sm text-slate-300 mt-1 max-w-2xl">
-                  Transfer all tables, sequential IDs (<code className="text-emerald-400 font-mono">VAC-01</code>, <code className="text-emerald-400 font-mono">APP-01</code>), salary negotiation fields, demo accounts, and applicant verification pipelines into your free hosted Supabase PostgreSQL project.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const blob = new Blob([supabaseMigrationSql], { type: 'text/sql' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = 'supabase_migration.sql';
-                    a.click();
-                    URL.revokeObjectURL(url);
-                  }}
-                  className="flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 px-4 py-2 text-xs font-bold text-white transition"
-                >
-                  <Download className="h-4 w-4" />
-                  <span>Download .sql File</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (supabaseMigrationSql) {
-                      navigator.clipboard.writeText(supabaseMigrationSql);
-                      setCopiedMigrationSql(true);
-                      setTimeout(() => setCopiedMigrationSql(false), 2000);
-                    }
-                  }}
-                  className="flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 px-5 py-2 text-xs font-bold text-slate-950 shadow-sm transition"
-                >
-                  {copiedMigrationSql ? (
-                    <>
-                      <Check className="h-4 w-4 text-slate-950" />
-                      <span>Copied to Clipboard!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-4 w-4 text-slate-950" />
-                      <span>Copy Full SQL for Supabase</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Quick Feature Badges */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-white/10 text-xs">
-              <div className="rounded-xl bg-white/5 p-3 border border-white/10">
-                <div className="font-bold text-white">5 Core Tables</div>
-                <div className="text-[11px] text-slate-400">users, vacancies, apps, docs, timeline</div>
-              </div>
-              <div className="rounded-xl bg-white/5 p-3 border border-white/10">
-                <div className="font-bold text-emerald-400">Sequential Triggers</div>
-                <div className="text-[11px] text-slate-400">Auto VAC-01, APP-01 sequences</div>
-              </div>
-              <div className="rounded-xl bg-white/5 p-3 border border-white/10">
-                <div className="font-bold text-purple-300">Salary & Negotiation</div>
-                <div className="text-[11px] text-slate-400">Ranges, currency & notice periods</div>
-              </div>
-              <div className="rounded-xl bg-white/5 p-3 border border-white/10">
-                <div className="font-bold text-amber-300">Instant Demo Accounts</div>
-                <div className="text-[11px] text-slate-400">Admin, HR Director, Yobsan Bekele</div>
-              </div>
-            </div>
-          </div>
-
-          {/* 3 Step Visual Guide */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-              <div className="flex items-center gap-2 mb-2 font-bold text-slate-900 text-sm">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-purple-100 text-purple-900 font-bold text-xs">1</span>
-                <span>Create Supabase Project</span>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Log into <strong>supabase.com</strong>, click <strong>"New project"</strong>, choose a name (e.g. <code className="bg-slate-100 px-1 py-0.5 rounded font-mono text-[11px]">ethiojobs-db</code>), and set a secure database password.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-              <div className="flex items-center gap-2 mb-2 font-bold text-slate-900 text-sm">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs">2</span>
-                <span>Paste & Run SQL</span>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Open <strong>SQL Editor</strong> on Supabase left sidebar, click <strong>"New query"</strong>, paste the script below, and hit <strong>"Run"</strong>. All tables and data are created in 2 seconds.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-              <div className="flex items-center gap-2 mb-2 font-bold text-slate-900 text-sm">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-100 text-blue-900 font-bold text-xs">3</span>
-                <span>Connect & Verify</span>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Copy your <strong>Connection URI</strong> from Supabase <strong>Project Settings → Database</strong>, test it in the tester below, or paste into <code className="bg-slate-100 px-1 py-0.5 rounded font-mono text-[11px]">DATABASE_URL</code>.
-              </p>
-            </div>
-          </div>
-
-          {/* Interactive Connection Tester */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Server className="h-4 w-4 text-emerald-700" />
-                <h4 className="text-sm font-bold text-slate-900">Test Live Supabase Connection URI</h4>
-              </div>
-              <span className="text-[11px] font-mono text-slate-400">Pooler Port 6543 or Direct Port 5432</span>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  1. Supabase Connection String (from Supabase "Connect" or Project Settings)
-                </label>
-                <input
-                  type="text"
-                  value={testConnectionString}
-                  onChange={(e) => setTestConnectionString(e.target.value)}
-                  placeholder="postgresql://postgres.[ref]:[YOUR-PASSWORD]@aws-0-[region].pooler.supabase.com:6543/postgres"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    2. Your Database Password (replaces [YOUR-PASSWORD] automatically)
-                  </label>
-                  <input
-                    type="password"
-                    value={testDbPassword}
-                    onChange={(e) => setTestDbPassword(e.target.value)}
-                    placeholder="Type your actual database password here..."
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
-                  />
-                  <div className="text-[10px] text-slate-500 mt-1">
-                    No need to manually edit brackets! The app automatically inserts this password and encodes special symbols safely.
-                  </div>
-                </div>
-
-                <div className="flex items-end">
-                  <button
-                    type="button"
-                    onClick={handleTestConnection}
-                    disabled={testingConnection || !testConnectionString.trim()}
-                    className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 px-5 py-2.5 text-xs font-bold text-white transition disabled:opacity-50 h-[38px]"
-                  >
-                    <RefreshCw className={`h-3.5 w-3.5 ${testingConnection ? 'animate-spin' : ''}`} />
-                    <span>{testingConnection ? 'Testing...' : 'Test Connection'}</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Connection Test Results */}
-            {connectionTestResult && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-4 text-xs text-emerald-950 space-y-2">
-                <div className="flex items-center gap-2 font-bold text-emerald-800">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                  <span>{connectionTestResult.message}</span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 text-[11px]">
-                  <div>Database: <span className="font-mono font-bold">{connectionTestResult.database}</span></div>
-                  <div>User: <span className="font-mono font-bold">{connectionTestResult.user}</span></div>
-                  <div>Latency: <span className="font-mono font-bold text-emerald-700">{connectionTestResult.executionTimeMs}ms</span></div>
-                  <div>Tables Found: <span className="font-mono font-bold text-emerald-700">{connectionTestResult.tables?.length || 0} tables</span></div>
-                </div>
-                {connectionTestResult.tables && connectionTestResult.tables.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {connectionTestResult.tables.map((tbl: string) => (
-                      <span key={tbl} className="rounded-md bg-emerald-100 border border-emerald-300 px-2 py-0.5 font-mono text-[10px] text-emerald-900 font-bold">
-                        {tbl}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-emerald-200">
-                  <div className="text-[11px] text-emerald-800">
-                    Connection tested and verified. Ready to route all live applications, vacancies, and logins through Supabase.
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleApplyConnection}
-                    disabled={applyingConnection}
-                    className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 px-4 py-2 text-xs font-bold text-white shadow-xs transition"
-                  >
-                    <Server className={`h-3.5 w-3.5 ${applyingConnection ? 'animate-spin' : ''}`} />
-                    <span>{applyingConnection ? 'Activating Supabase...' : '⚡ Connect & Set as Active Database'}</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {connectionAppliedMessage && (
-              <div className="rounded-xl border border-emerald-300 bg-emerald-100 p-4 text-xs text-emerald-950 flex items-start gap-2.5">
-                <CheckCircle className="h-5 w-5 text-emerald-700 shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-bold text-emerald-900 text-sm">Supabase Database Connected & Active!</div>
-                  <div className="text-emerald-800 mt-0.5">{connectionAppliedMessage}</div>
-                  <div className="text-[11px] text-emerald-700 font-mono mt-1">
-                    DATABASE_URL has been saved to your environment. All live queries and candidate submissions are now querying and storing directly in your Supabase project.
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {connectionTestError && (
-              <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900">
-                <div className="flex items-center gap-2 font-bold text-rose-700 mb-1">
-                  <AlertTriangle className="h-4 w-4 text-rose-600" />
-                  <span>Connection Failed</span>
-                </div>
-                <div className="font-mono text-[11px]">{connectionTestError}</div>
-                <div className="text-[11px] text-rose-700 mt-2">
-                  Tip: Check that you replaced <code className="bg-rose-100 px-1 py-0.5 rounded font-mono">[YOUR-PASSWORD]</code> with your actual Supabase database password, and that the pooler port is set to <strong>6543</strong>.
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Migration SQL Preview Box */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <span>Complete Supabase SQL Script</span>
-                  <code className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-700">supabase_migration.sql</code>
-                </h4>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Contains all 5 table DDLs, automatic sequence numbering triggers, sample demo data, and performance indexes.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={loadSupabaseMigration}
-                  disabled={loadingMigrationSql}
-                  className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-100 transition"
-                >
-                  <RefreshCw className={`h-3 w-3 ${loadingMigrationSql ? 'animate-spin' : ''}`} />
-                  <span>Reload Script</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(supabaseMigrationSql);
-                    setCopiedMigrationSql(true);
-                    setTimeout(() => setCopiedMigrationSql(false), 2000);
-                  }}
-                  className="flex items-center gap-1.5 rounded-lg bg-purple-900 px-3 py-1 text-xs font-bold text-white hover:bg-purple-800 transition"
-                >
-                  {copiedMigrationSql ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-400" />
-                      <span>Copied!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      <span>Copy SQL</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <div className="relative">
-              <pre className="max-h-[500px] overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-4 font-mono text-xs text-emerald-400 leading-relaxed">
-                {supabaseMigrationSql || '-- Loading Supabase migration script...'}
-              </pre>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  )}
 
       {/* ---------------- Modals ---------------- */}
 
@@ -2998,63 +1848,196 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
       {/* Modal: Add Staff Member */}
       {showCreateStaffModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-purple-200 bg-purple-900 px-6 py-4 text-white">
-              <div className="flex items-center gap-2">
+          <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 bg-purple-900 px-6 py-4 text-white">
+              <div className="flex items-center gap-2.5">
                 <UserPlus className="h-5 w-5 text-purple-200" />
-                <h3 className="font-bold">Add Staff or User</h3>
+                <div>
+                  <h3 className="text-sm font-bold leading-tight">Add Staff or User</h3>
+                  <p className="text-[11px] text-purple-200/90">Provide contact details, department, and login credentials</p>
+                </div>
               </div>
-              <button onClick={() => setShowCreateStaffModal(false)} className="text-purple-200 hover:text-white">✕</button>
+              <button
+                type="button"
+                onClick={() => setShowCreateStaffModal(false)}
+                className="rounded-lg p-1 text-purple-200 hover:bg-white/10 hover:text-white transition"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
 
-            <form onSubmit={handleCreateStaff} className="p-6 space-y-4 text-xs">
-              <div>
-                <label className="font-semibold text-slate-700">Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={newStaffName}
-                  onChange={(e) => setNewStaffName(e.target.value)}
-                  placeholder="e.g. Solomon Girma"
-                  className="mt-1 w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
-                />
+            <form onSubmit={handleCreateStaff} className="overflow-y-auto p-6 space-y-5 text-xs">
+              {newStaffError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
+                  {newStaffError}
+                </div>
+              )}
+
+              {/* Section 1: Personal & Contact */}
+              <div className="space-y-3">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Personal & Contact Details
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="font-semibold text-slate-700">Full Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={newStaffName}
+                      onChange={(e) => setNewStaffName(e.target.value)}
+                      placeholder="e.g. Solomon Girma"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-700">Email Address *</label>
+                    <input
+                      type="email"
+                      required
+                      value={newStaffEmail}
+                      onChange={(e) => setNewStaffEmail(e.target.value)}
+                      placeholder="e.g. solomon@company.et"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-700">Phone Number *</label>
+                    <input
+                      type="tel"
+                      required
+                      value={newStaffPhone}
+                      onChange={(e) => setNewStaffPhone(e.target.value)}
+                      placeholder="e.g. +251 911 234 567"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 tabular-nums focus:border-purple-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-700">Office Location / City</label>
+                    <input
+                      type="text"
+                      value={newStaffLocation}
+                      onChange={(e) => setNewStaffLocation(e.target.value)}
+                      placeholder="e.g. Addis Ababa"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
               </div>
 
-              <div>
-                <label className="font-semibold text-slate-700">Email Address *</label>
-                <input
-                  type="email"
-                  required
-                  value={newStaffEmail}
-                  onChange={(e) => setNewStaffEmail(e.target.value)}
-                  placeholder="e.g. solomon@company.et"
-                  className="mt-1 w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
-                />
+              {/* Section 2: Role & Organization */}
+              <div className="space-y-3 border-t border-slate-100 pt-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Role & Organization
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="font-semibold text-slate-700">System Role *</label>
+                    <select
+                      value={newStaffRole}
+                      onChange={(e) => setNewStaffRole(e.target.value as any)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900 focus:border-purple-600 focus:outline-none"
+                    >
+                      <option value="hr_employee">HR Officer (Talent Reviewer)</option>
+                      <option value="hr_admin">HR Administrator (Director)</option>
+                      <option value="system_admin">System Administrator</option>
+                      <option value="applicant">Candidate / Applicant</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-700">
+                      Employee / Staff ID {newStaffRole === 'applicant' ? '(Optional)' : ''}
+                    </label>
+                    <input
+                      type="text"
+                      value={newStaffEmployeeId}
+                      onChange={(e) => setNewStaffEmployeeId(e.target.value)}
+                      placeholder="e.g. EMP-014"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-slate-900 tabular-nums focus:border-purple-600 focus:outline-none"
+                    />
+                  </div>
+                  {newStaffRole !== 'applicant' && (
+                    <>
+                      <div>
+                        <label className="font-semibold text-slate-700">Department *</label>
+                        <select
+                          required
+                          value={newStaffDepartment}
+                          onChange={(e) => setNewStaffDepartment(e.target.value)}
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                        >
+                          {STAFF_DEPARTMENTS.map((dept) => (
+                            <option key={dept} value={dept}>
+                              {dept}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="font-semibold text-slate-700">Job Title / Position *</label>
+                        <input
+                          type="text"
+                          required
+                          value={newStaffJobTitle}
+                          onChange={(e) => setNewStaffJobTitle(e.target.value)}
+                          placeholder="e.g. Senior HR Officer"
+                          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
 
-              <div>
-                <label className="font-semibold text-slate-700">Initial Password *</label>
-                <input
-                  type="password"
-                  required
-                  value={newStaffPassword}
-                  onChange={(e) => setNewStaffPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="mt-1 w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="font-semibold text-slate-700">System Role *</label>
-                <select
-                  value={newStaffRole}
-                  onChange={(e) => setNewStaffRole(e.target.value as any)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-2.5 font-semibold text-slate-900 focus:border-purple-600 focus:outline-none"
-                >
-                  <option value="hr_employee">HR Employee (Talent Reviewer)</option>
-                  <option value="hr_admin">HR Administrator (Department Director)</option>
-                  <option value="system_admin">System Administrator (Full Database Control)</option>
-                </select>
+              {/* Section 3: Account Credentials */}
+              <div className="space-y-3 border-t border-slate-100 pt-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Account Credentials
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="font-semibold text-slate-700">Initial Password *</label>
+                    <div className="relative mt-1">
+                      <input
+                        type={showNewStaffPassword ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={newStaffPassword}
+                        onChange={(e) => setNewStaffPassword(e.target.value)}
+                        placeholder="Min. 6 characters"
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 pr-9 text-slate-900 focus:border-purple-600 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewStaffPassword((v) => !v)}
+                        className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-700"
+                        tabIndex={-1}
+                        aria-label={showNewStaffPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showNewStaffPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-700">Confirm Password *</label>
+                    <input
+                      type={showNewStaffPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      value={newStaffConfirmPassword}
+                      onChange={(e) => setNewStaffConfirmPassword(e.target.value)}
+                      placeholder="Re-enter password"
+                      className={`mt-1 w-full rounded-xl border px-3 py-2 text-slate-900 focus:outline-none ${
+                        newStaffConfirmPassword && newStaffConfirmPassword !== newStaffPassword
+                          ? 'border-rose-400 focus:border-rose-500'
+                          : 'border-slate-300 focus:border-purple-600'
+                      }`}
+                    />
+                    {newStaffConfirmPassword && newStaffConfirmPassword !== newStaffPassword && (
+                      <p className="mt-1 text-[11px] text-rose-600">Passwords do not match</p>
+                    )}
+                  </div>
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
@@ -3070,7 +2053,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   disabled={staffActionLoading}
                   className="rounded-xl bg-purple-900 px-5 py-2 font-bold text-white hover:bg-purple-950 disabled:opacity-50"
                 >
-                  {staffActionLoading ? 'Creating...' : 'Save User to DB'}
+                  {staffActionLoading ? 'Creating...' : 'Create Account'}
                 </button>
               </div>
             </form>
@@ -3081,50 +2064,134 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
       {/* Modal: Edit User Profile & Role */}
       {editingUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-purple-200 bg-purple-900 px-6 py-4 text-white">
-              <div className="flex items-center gap-2">
+          <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 bg-purple-900 px-6 py-4 text-white">
+              <div className="flex items-center gap-2.5">
                 <Edit className="h-5 w-5 text-purple-200" />
-                <h3 className="font-bold">Edit User in Database</h3>
+                <div>
+                  <h3 className="text-sm font-bold leading-tight">Edit User Profile</h3>
+                  <p className="text-[11px] text-purple-200/90">Update contact details, role, and account status</p>
+                </div>
               </div>
-              <button onClick={() => setEditingUser(null)} className="text-purple-200 hover:text-white">✕</button>
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                className="rounded-lg p-1 text-purple-200 hover:bg-white/10 hover:text-white transition"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
 
-            <form onSubmit={handleSaveEditUser} className="p-6 space-y-4 text-xs">
-              <div>
-                <label className="font-semibold text-slate-700">Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={editUserName}
-                  onChange={(e) => setEditUserName(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
-                />
-              </div>
+            <form onSubmit={handleSaveEditUser} className="overflow-y-auto p-6 space-y-4 text-xs">
+              {editUserError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
+                  {editUserError}
+                </div>
+              )}
 
-              <div>
-                <label className="font-semibold text-slate-700">Email Address *</label>
-                <input
-                  type="email"
-                  required
-                  value={editUserEmail}
-                  onChange={(e) => setEditUserEmail(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="font-semibold text-slate-700">System Role *</label>
-                <select
-                  value={editUserRole}
-                  onChange={(e) => setEditUserRole(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-2.5 font-semibold text-slate-900 focus:border-purple-600 focus:outline-none"
-                >
-                  <option value="system_admin">System Administrator (Full Database Control)</option>
-                  <option value="hr_admin">HR Administrator (Director)</option>
-                  <option value="hr_employee">HR Employee (Recruitment Officer)</option>
-                  <option value="applicant">Candidate / Job Applicant</option>
-                </select>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="font-semibold text-slate-700">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editUserName}
+                    onChange={(e) => setEditUserName(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700">Email Address *</label>
+                  <input
+                    type="email"
+                    required
+                    value={editUserEmail}
+                    onChange={(e) => setEditUserEmail(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700">Phone Number</label>
+                  <input
+                    type="tel"
+                    value={editUserPhone}
+                    onChange={(e) => setEditUserPhone(e.target.value)}
+                    placeholder="e.g. +251 911 234 567"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 tabular-nums focus:border-purple-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700">Office Location / City</label>
+                  <input
+                    type="text"
+                    value={editUserLocation}
+                    onChange={(e) => setEditUserLocation(e.target.value)}
+                    placeholder="e.g. Addis Ababa"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700">System Role *</label>
+                  <select
+                    value={editUserRole}
+                    onChange={(e) => setEditUserRole(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900 focus:border-purple-600 focus:outline-none"
+                  >
+                    <option value="system_admin">System Administrator</option>
+                    <option value="hr_admin">HR Administrator (Director)</option>
+                    <option value="hr_employee">HR Officer (Talent Reviewer)</option>
+                    <option value="applicant">Candidate / Applicant</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700">Account Status</label>
+                  <select
+                    value={editUserStatus}
+                    onChange={(e) => setEditUserStatus(e.target.value as 'Active' | 'Inactive')}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900 focus:border-purple-600 focus:outline-none"
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700">Employee / Staff ID</label>
+                  <input
+                    type="text"
+                    value={editUserEmployeeId}
+                    onChange={(e) => setEditUserEmployeeId(e.target.value)}
+                    placeholder="e.g. EMP-014"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-slate-900 tabular-nums focus:border-purple-600 focus:outline-none"
+                  />
+                </div>
+                {editUserRole !== 'applicant' && (
+                  <>
+                    <div>
+                      <label className="font-semibold text-slate-700">Department</label>
+                      <select
+                        value={editUserDepartment}
+                        onChange={(e) => setEditUserDepartment(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                      >
+                        {STAFF_DEPARTMENTS.map((dept) => (
+                          <option key={dept} value={dept}>
+                            {dept}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="font-semibold text-slate-700">Job Title / Position</label>
+                      <input
+                        type="text"
+                        value={editUserJobTitle}
+                        onChange={(e) => setEditUserJobTitle(e.target.value)}
+                        placeholder="e.g. Senior HR Officer"
+                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                      />
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
@@ -3140,7 +2207,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   disabled={editUserLoading}
                   className="rounded-xl bg-purple-900 px-5 py-2 font-bold text-white hover:bg-purple-950 disabled:opacity-50"
                 >
-                  {editUserLoading ? 'Saving...' : 'Save User Changes'}
+                  {editUserLoading ? 'Saving...' : 'Save Changes'}
                 </button>
               </div>
             </form>
@@ -3778,6 +2845,57 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
             </div>
           </div>
         </div>
+      )}
+      {/* Modal: Online Written Exam Review & Score Visibility */}
+      {reviewingExamApp && (
+        <ExamReviewModal
+          application={reviewingExamApp}
+          vacancy={vacancies.find((v) => v.id === reviewingExamApp.vacancyId) || null}
+          onClose={() => setReviewingExamApp(null)}
+          onVisibilityChanged={() => loadData()}
+        />
+      )}
+
+      {/* Modal: System Admin Upload / Manage Written Exam Questions */}
+      {managingExamVacancy && (
+        <ExamQuestionsManagerModal
+          vacancy={managingExamVacancy}
+          onClose={() => setManagingExamVacancy(null)}
+          onSaved={(savedCount) => {
+            const savedVac = managingExamVacancy;
+            setStatusMessage({
+              text:
+                savedCount && savedCount > 0
+                  ? `Written exam (${savedCount} questions) published for "${savedVac.title}". Click "Start Exam" to display it.`
+                  : `Written exam questions & result visibility saved for "${savedVac.title}".`,
+              type: 'success',
+            });
+            setLastPublishedExamVacancy(savedCount && savedCount > 0 ? savedVac : null);
+            loadData();
+          }}
+        />
+      )}
+
+      {/* Modal: Preview / Display Uploaded Exam */}
+      {previewExamVacancy && (
+        <OnlineExamModal
+          application={{
+            id: `preview-${previewExamVacancy.id}`,
+            vacancyId: previewExamVacancy.id,
+            applicantId: 'admin-preview',
+            applicantName: currentUser?.fullName || 'Exam Preview',
+            applicantEmail: currentUser?.email || '',
+            applicantPhone: '',
+            status: 'Submitted',
+            verificationStatus: 'Pending',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            vacancyTitle: previewExamVacancy.title,
+          }}
+          vacancy={previewExamVacancy}
+          previewMode
+          onClose={() => setPreviewExamVacancy(null)}
+        />
       )}
     </div>
   );

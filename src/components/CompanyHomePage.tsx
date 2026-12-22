@@ -1,5 +1,5 @@
 import React from 'react';
-import { Building2, ShieldCheck, Target, Award, Users, CheckCircle, Globe2 } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 
 interface CompanyHomePageProps {
   onExploreVacancies?: () => void;
@@ -7,119 +7,96 @@ interface CompanyHomePageProps {
 
 export const CompanyHomePage: React.FC<CompanyHomePageProps> = ({ onExploreVacancies }) => {
   return (
-    <div className="space-y-8 py-2">
-      {/* Company Hero Introduction */}
-      <section className="rounded-3xl border border-emerald-100 bg-linear-to-b from-emerald-50/80 via-white to-white p-8 md:p-12 shadow-sm text-center">
-        <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-100/70 px-4 py-1.5 text-xs font-bold text-emerald-800 mb-6">
-          <Building2 className="h-4 w-4" />
-          <span>About Vacancy</span>
-        </div>
-        <h1 className="text-3xl md:text-5xl font-black tracking-tight text-slate-900 max-w-3xl mx-auto leading-tight">
-          Welcome to <span className="text-emerald-700">Vacancy</span>
+    <div className="mx-auto max-w-5xl space-y-20 py-8 sm:py-14">
+      {/* Editorial Hero */}
+      <section className="max-w-3xl space-y-6">
+        <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] font-extrabold tracking-tight text-slate-900 leading-[1.1] text-balance">
+          Structured recruitment built on transparency and merit.
         </h1>
-        <p className="mt-4 text-base md:text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
-          Vacancy is a premier enterprise human resources and talent acquisition organization committed to connecting exceptional professionals with industry-leading institutions across technology, finance, engineering, and operations.
+        <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl">
+          Vacancy connects qualified professionals with leading organizations through verified applications, standardized online written examinations, and clear hiring workflows.
         </p>
 
         {onExploreVacancies && (
-          <div className="mt-6 flex justify-center">
+          <div className="pt-2">
             <button
               onClick={onExploreVacancies}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-800 transition"
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-800 px-6 py-3 text-sm font-semibold text-white hover:bg-emerald-900 transition"
             >
-              <span>Explore Career Opportunities</span>
+              <span>Browse Open Positions</span>
+              <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         )}
       </section>
 
-      {/* Corporate Overview */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 md:p-8 shadow-xs space-y-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-            <Target className="h-6 w-6" />
-          </div>
-          <h2 className="text-xl font-bold text-slate-900">Our Mission</h2>
-          <p className="text-sm text-slate-600 leading-relaxed">
-            Our mission at Vacancy is to modernize the recruitment ecosystem through standardized evaluation, verified credential assessments, and transparent career advancement pathways for professionals and partner organizations alike.
+      {/* Mission & Vision — Clean Hairline Columns */}
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-10 border-t border-slate-200 pt-12">
+        <div className="space-y-3">
+          <h2 className="text-sm font-semibold text-emerald-800">Our Mission</h2>
+          <p className="text-base text-slate-700 leading-relaxed">
+            To modernize hiring through objective evaluation, verified credential review, and fair access to career opportunities for every candidate.
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 md:p-8 shadow-xs space-y-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-            <Award className="h-6 w-6" />
-          </div>
-          <h2 className="text-xl font-bold text-slate-900">Our Vision</h2>
-          <p className="text-sm text-slate-600 leading-relaxed">
-            To serve as the benchmark for organizational staffing, empowering enterprises with high-caliber talent while providing every candidate with a direct, credible, and equitable recruitment journey.
+        <div className="space-y-3">
+          <h2 className="text-sm font-semibold text-emerald-800">Our Vision</h2>
+          <p className="text-base text-slate-700 leading-relaxed">
+            To serve as a trusted recruitment standard that helps organizations identify high-caliber talent while giving applicants a straightforward, respectful process.
           </p>
         </div>
       </section>
 
-      {/* Company Core Pillars */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 md:p-8 shadow-xs space-y-6">
+      {/* Core Principles — Numbered Editorial Columns */}
+      <section className="border-t border-slate-200 pt-12 space-y-8">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Company Overview & Core Values</h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Built on integrity, transparency, and professional excellence.
+          <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+            How We Work
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Every vacancy follows the same clear, auditable recruitment standard.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 text-emerald-700 font-bold text-sm">
-              <ShieldCheck className="h-4 w-4" />
-              <span>Verified Qualifications</span>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Every applicant profile and document undergoes structured verification to maintain genuine compliance and industry readiness.
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
+          <div className="space-y-2.5">
+            <span className="font-mono text-xs font-semibold text-emerald-800 tabular-nums">
+              01
+            </span>
+            <h3 className="text-base font-bold text-slate-900">
+              Verified Applications
+            </h3>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Candidate submissions and supporting credentials are reviewed systematically to ensure accuracy and role alignment.
             </p>
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 text-emerald-700 font-bold text-sm">
-              <Users className="h-4 w-4" />
-              <span>People-First Culture</span>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              We cultivate strong relationships between employers and candidates, ensuring sustained mutual growth and career satisfaction.
+          <div className="space-y-2.5">
+            <span className="font-mono text-xs font-semibold text-emerald-800 tabular-nums">
+              02
+            </span>
+            <h3 className="text-base font-bold text-slate-900">
+              Standardized Written Exams
+            </h3>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Shortlisted candidates complete timed online assessments under consistent evaluation criteria with controlled result visibility.
             </p>
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 text-emerald-700 font-bold text-sm">
-              <Globe2 className="h-4 w-4" />
-              <span>Nationwide Reach</span>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Operating across key economic hubs, providing talent acquisition coverage across regional and international sectors.
+          <div className="space-y-2.5">
+            <span className="font-mono text-xs font-semibold text-emerald-800 tabular-nums">
+              03
+            </span>
+            <h3 className="text-base font-bold text-slate-900">
+              Direct Hiring Pipeline
+            </h3>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Hiring teams review qualified applicants efficiently across departments with clear milestones from application to selection.
             </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Why Vacancy Section */}
-      <section className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-6 md:p-8">
-        <h3 className="text-lg font-bold text-emerald-950 mb-4">What Sets Vacancy Apart</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-700">
-          <div className="flex items-start gap-2.5">
-            <CheckCircle className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" />
-            <span>Dedicated talent acquisition specialists overseeing each specialized department.</span>
-          </div>
-          <div className="flex items-start gap-2.5">
-            <CheckCircle className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" />
-            <span>Structured application pipelines with clear milestones and timely updates.</span>
-          </div>
-          <div className="flex items-start gap-2.5">
-            <CheckCircle className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" />
-            <span>Secure document handling in accordance with enterprise data protection standards.</span>
-          </div>
-          <div className="flex items-start gap-2.5">
-            <CheckCircle className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" />
-            <span>Rigorous screening mechanisms connecting vetted applicants directly with decision-makers.</span>
           </div>
         </div>
       </section>
     </div>
   );
 };
+

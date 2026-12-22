@@ -5,6 +5,12 @@ export interface User {
   email: string;
   fullName: string;
   role: UserRole;
+  phone?: string | null;
+  department?: string | null;
+  jobTitle?: string | null;
+  employeeId?: string | null;
+  location?: string | null;
+  status?: 'Active' | 'Inactive';
   createdAt?: string;
   applicationCount?: number;
 }
@@ -33,6 +39,119 @@ export interface Vacancy {
   createdAt: string;
   createdBy?: string | null;
   applicantCount?: number;
+  hideExamScore?: boolean;
+  examDurationMinutes?: number;
+  examPassingScore?: number;
+  examQuestions?: ExamQuestion[];
+  examQuestionCount?: number;
+}
+
+export interface VacancyExamConfig {
+  vacancyId: string;
+  vacancyTitle: string;
+  department: string;
+  available: boolean;
+  questions: ExamQuestion[];
+  hideScore: boolean;
+  durationMinutes: number;
+  passingScore: number;
+}
+
+export interface ExamQuestion {
+  id: string;
+  question: string;
+  category: 'Technical Knowledge' | 'Problem Solving & Logic' | 'Professional Ethics & Judgment' | 'Written Essay / Scenario';
+  type: 'multiple_choice' | 'written_short' | 'written_essay';
+  options?: string[];
+  correctOptionIndex?: number;
+  points: number;
+  explanation?: string;
+  scenarioContext?: string;
+}
+
+export interface ExamAnswerSubmission {
+  questionId: string;
+  selectedOptionIndex?: number;
+  writtenAnswer?: string;
+}
+
+export interface ExamAnswerRecord {
+  questionId: string;
+  question: string;
+  category: string;
+  type: 'multiple_choice' | 'written_short' | 'written_essay';
+  selectedOptionIndex?: number;
+  selectedOptionText?: string;
+  correctOptionIndex?: number;
+  correctOptionText?: string;
+  writtenAnswer?: string;
+  isCorrect?: boolean;
+  pointsAwarded: number;
+  maxPoints: number;
+  evaluatorFeedback?: string;
+}
+
+export interface ExamResult {
+  id: string;
+  applicationId: string;
+  vacancyId: string;
+  applicantId: string;
+  applicantName: string;
+  vacancyTitle: string;
+  department: string;
+  totalScore: number;
+  maxScore: number;
+  percentage: number;
+  grade: 'Excellent' | 'Proficient' | 'Satisfactory' | 'Needs Improvement';
+  passed: boolean;
+  submittedAt: string;
+  answers: ExamAnswerRecord[];
+  hideScoreFromApplicant: boolean;
+  passingScore?: number;
+}
+
+export type ExamAuditEventType =
+  | 'EXAM_ATTEMPT_STARTED'
+  | 'EXAM_ATTEMPT_SUBMITTED'
+  | 'EXAM_ATTEMPT_AUTO_SUBMITTED'
+  | 'EXAM_VISIBILITY_TOGGLED_APPLICATION'
+  | 'EXAM_VISIBILITY_TOGGLED_VACANCY'
+  | 'EXAM_QUESTIONS_PUBLISHED'
+  | 'EXAM_GRADED';
+
+export interface ExamAuditLog {
+  id: string;
+  seqNumber: number;
+  eventType: ExamAuditEventType;
+  applicationId?: string | null;
+  appCode?: string | null;
+  vacancyId?: string | null;
+  vacancyCode?: string | null;
+  vacancyTitle?: string | null;
+  applicantId?: string | null;
+  applicantName?: string | null;
+  actorId?: string | null;
+  actorName: string;
+  actorRole: string;
+  attemptNumber?: number | null;
+  examScore?: number | null;
+  examMaxScore?: number | null;
+  examPercentage?: number | null;
+  examPassed?: boolean | null;
+  previousHideScore?: boolean | null;
+  newHideScore?: boolean | null;
+  ipAddress?: string | null;
+  details?: string | null;
+  previousHash: string;
+  integrityHash: string;
+  createdAt: string;
+}
+
+export interface ExamAuditLogResponse {
+  logs: ExamAuditLog[];
+  chainValid: boolean;
+  totalCount: number;
+  brokenSequenceNumbers: number[];
 }
 
 export function isVacancyClosed(vacancy: { status?: string; deadline?: string | null }): boolean {
@@ -145,6 +264,19 @@ export interface Application {
   vacancyDepartment?: string;
   documents?: ApplicationDocument[];
   timeline?: ApplicationTimelineItem[];
+
+  // Online Written Exam tracking
+  examStatus?: 'Not Started' | 'In Progress' | 'Completed';
+  examScore?: number;
+  examMaxScore?: number;
+  examPercentage?: number;
+  examGrade?: 'Excellent' | 'Proficient' | 'Satisfactory' | 'Needs Improvement';
+  examSubmittedAt?: string;
+  examHideScore?: boolean;
+  examAnswers?: ExamAnswerRecord[];
+  examQuestionCount?: number;
+  examDurationMinutes?: number;
+  examPassingScore?: number;
 }
 
 export interface AuthResponse {

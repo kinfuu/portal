@@ -1,5 +1,4 @@
-// API client helper for Vacancy with resilient client-side storage fallback
-import { User, Vacancy, Application, AuthResponse } from './types';
+import { User, Vacancy, Application, AuthResponse, ExamQuestion, ExamAnswerSubmission, ExamResult, VacancyExamConfig, ExamAuditLogResponse } from './types';
 import { localStore } from './localStore';
 
 const API_BASE = '/api';
@@ -217,7 +216,18 @@ export const api = {
         method: 'PATCH',
         body: JSON.stringify(data),
       }),
-      () => localStore.updateApplicationStatus(id, data, current?.fullName || 'Staff')
+      () => localStore.updateApplicationStatus(id, data, current?.fullName || 'Staff', current?.role)
+    );
+  },
+
+  approveApplication: async (id: string, notes?: string): Promise<Application> => {
+    const current = getStoredUser();
+    return executeWithFallback(
+      () => safeApiRequest<Application>(`/applications/${id}/approve`, {
+        method: 'POST',
+        body: JSON.stringify({ notes }),
+      }),
+      () => localStore.approveApplication(id, notes, current?.fullName || 'HR Director', current?.role)
     );
   },
 
@@ -300,7 +310,18 @@ export const api = {
     );
   },
 
-  createUser: async (data: { email: string; password: string; fullName: string; role: string }): Promise<{ user: User }> => {
+  createUser: async (data: {
+    email: string;
+    password: string;
+    fullName: string;
+    role: string;
+    phone?: string;
+    department?: string;
+    jobTitle?: string;
+    employeeId?: string;
+    location?: string;
+    status?: 'Active' | 'Inactive';
+  }): Promise<{ user: User }> => {
     return executeWithFallback(
       () => safeApiRequest<{ user: User }>('/users', {
         method: 'POST',
@@ -310,7 +331,20 @@ export const api = {
     );
   },
 
-  updateUser: async (id: string, data: { fullName?: string; email?: string; role?: string }): Promise<{ message: string; user: User }> => {
+  updateUser: async (
+    id: string,
+    data: {
+      fullName?: string;
+      email?: string;
+      role?: string;
+      phone?: string;
+      department?: string;
+      jobTitle?: string;
+      employeeId?: string;
+      location?: string;
+      status?: 'Active' | 'Inactive';
+    }
+  ): Promise<{ message: string; user: User }> => {
     return executeWithFallback(
       () => safeApiRequest<{ message: string; user: User }>(`/users/${id}`, {
         method: 'PATCH',
@@ -433,5 +467,174 @@ export const api = {
       })
     );
   },
+
+  // Closed Vacancies Export Data & Endpoints
+  getClosedApplicantsData: async (vacancyId?: string): Promise<{
+    closedVacancies: Vacancy[];
+    applicants: Application[];
+    groupedByPosition: { vacancy: Vacancy; applicants: Application[] }[];
+  }> => {
+    const q = vacancyId && vacancyId !== 'All' ? `?vacancyId=${vacancyId}` : '';
+    return executeWithFallback(
+      () => safeApiRequest<any>(`/export/closed-applicants/data${q}`),
+      () => localStore.getClosedApplicantsData(vacancyId)
+    );
+  },
+
+  importApplicants: async (applicants: any[]): Promise<{
+    success: boolean;
+    importedCount: number;
+    errors?: string[];
+    message: string;
+  }> => {
+    return executeWithFallback(
+      () => safeApiRequest<any>('/import/applicants', {
+        method: 'POST',
+        body: JSON.stringify({ applicants }),
+      }),
+      () => localStore.importApplicants(applicants)
+    );
+  },
+
+  // Online Written Exam methods
+  getExamQuestions: async (vacancyId: string): Promise<ExamQuestion[]> => {
+    return executeWithFallback(
+      () => safeApiRequest<ExamQuestion[]>(`/vacancies/${vacancyId}/exam`),
+      () => localStore.getExamQuestions(vacancyId)
+    );
+  },
+
+  getVacancyExamConfig: async (vacancyId: string): Promise<VacancyExamConfig> => {
+    const current = getStoredUser();
+    return executeWithFallback(
+      () => safeApiRequest<VacancyExamConfig>(`/vacancies/${vacancyId}/exam-config`),
+      () => localStore.getVacancyExamConfig(vacancyId, current?.role)
+    );
+  },
+
+  saveVacancyExam: async (
+    vacancyId: string,
+    data: { questions: ExamQuestion[]; durationMinutes?: number; passingScore?: number; hideScore?: boolean }
+  ): Promise<VacancyExamConfig> => {
+    const current = getStoredUser();
+    return executeWithFallback(
+      () => safeApiRequest<VacancyExamConfig>(`/vacancies/${vacancyId}/exam`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+      () => localStore.saveVacancyExam(vacancyId, data, current?.role, current?.id, current?.fullName)
+    );
+  },
+
+  extractExamQuestionsFromFile: async (payload: {
+    fileName: string;
+    mimeType: string;
+    base64Data: string;
+  }): Promise<{ fileName: string; extractedCount: number; questions: ExamQuestion[] }> => {
+    const res = await safeApiRequest<{ fileName: string; extractedCount: number; questions: ExamQuestion[] }>(
+      '/exams/extract-questions',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    if (!res.ok || !res.data) {
+      throw new Error(res.error || 'Failed to extract questions from the uploaded file.');
+    }
+    return res.data;
+  },
+
+  startExamAttempt: async (applicationId: string): Promise<{ success: boolean; attemptNumber: number; auditId?: string }> => {
+    const current = getStoredUser();
+    return executeWithFallback(
+      () => safeApiRequest<{ success: boolean; attemptNumber: number; auditId?: string }>(`/applications/${applicationId}/exam-attempt-start`, {
+        method: 'POST',
+      }),
+      () => localStore.startExamAttempt(applicationId, current?.id, current?.fullName, current?.role)
+    );
+  },
+
+  submitExam: async (
+    applicationId: string,
+    answers: ExamAnswerSubmission[],
+    autoSubmitted = false,
+    metadata?: { tabSwitchCount?: number; timeSpentSeconds?: number }
+  ): Promise<ExamResult> => {
+    const current = getStoredUser();
+    return executeWithFallback(
+      () => safeApiRequest<ExamResult>(`/applications/${applicationId}/submit-exam`, {
+        method: 'POST',
+        body: JSON.stringify({ answers, autoSubmitted, ...metadata }),
+      }),
+      () => localStore.submitExam(applicationId, answers, current?.role, autoSubmitted, current?.id, current?.fullName, metadata)
+    );
+  },
+
+  gradeExamAnswers: async (
+    applicationId: string,
+    grades: Array<{ questionId: string; pointsAwarded: number; evaluatorFeedback?: string }>
+  ): Promise<ExamResult> => {
+    const current = getStoredUser();
+    return executeWithFallback(
+      () => safeApiRequest<ExamResult>(`/applications/${applicationId}/grade-exam`, {
+        method: 'PUT',
+        body: JSON.stringify({ grades }),
+      }),
+      () => localStore.gradeExamAnswers(applicationId, grades, current?.role, current?.id, current?.fullName)
+    );
+  },
+
+  toggleExamScoreVisibility: async (applicationId: string, hideScore: boolean): Promise<{ success: boolean; hideScore: boolean }> => {
+    const current = getStoredUser();
+    return executeWithFallback(
+      () => safeApiRequest<{ success: boolean; hideScore: boolean }>(`/applications/${applicationId}/toggle-exam-score-visibility`, {
+        method: 'POST',
+        body: JSON.stringify({ hideScore }),
+      }),
+      () => localStore.toggleExamScoreVisibility(applicationId, hideScore, current?.role, current?.id, current?.fullName)
+    );
+  },
+
+  toggleVacancyExamScoreVisibility: async (vacancyId: string, hideScore: boolean): Promise<{ success: boolean; hideScore: boolean }> => {
+    const current = getStoredUser();
+    return executeWithFallback(
+      () => safeApiRequest<{ success: boolean; hideScore: boolean }>(`/vacancies/${vacancyId}/toggle-exam-score-visibility`, {
+        method: 'POST',
+        body: JSON.stringify({ hideScore }),
+      }),
+      () => localStore.toggleVacancyExamScoreVisibility(vacancyId, hideScore, current?.role, current?.id, current?.fullName)
+    );
+  },
+
+  getExamAuditLogs: async (params?: {
+    vacancyId?: string;
+    applicationId?: string;
+    eventType?: string;
+    search?: string;
+  }): Promise<ExamAuditLogResponse> => {
+    const current = getStoredUser();
+    const q = new URLSearchParams();
+    if (params?.vacancyId && params.vacancyId !== 'All') q.append('vacancyId', params.vacancyId);
+    if (params?.applicationId) q.append('applicationId', params.applicationId);
+    if (params?.eventType && params.eventType !== 'All') q.append('eventType', params.eventType);
+    if (params?.search) q.append('search', params.search);
+    const qs = q.toString();
+    const endpoint = `/exam-audit-logs${qs ? `?${qs}` : ''}`;
+
+    return executeWithFallback(
+      () => safeApiRequest<ExamAuditLogResponse>(endpoint),
+      () => localStore.getExamAuditLogs({ ...params, callerRole: current?.role })
+    );
+  },
+
+  getExamResult: async (applicationId: string): Promise<ExamResult> => {
+    const current = getStoredUser();
+    return executeWithFallback(
+      () => safeApiRequest<ExamResult>(`/applications/${applicationId}/exam-result`),
+      () => localStore.getExamResult(applicationId, current?.role)
+    );
+  },
 };
+
+
 
