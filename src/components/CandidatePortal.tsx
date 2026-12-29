@@ -53,7 +53,7 @@ export function getDeadlineBadge(deadlineStr?: string | null) {
       );
     }
     return (
-      <span className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+      <span className="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-600 border border-blue-200">
         {diffDays} days left
       </span>
     );
@@ -186,7 +186,7 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
   if (loading && currentUser?.role === 'applicant' && myApplications.length === 0) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-2xs">
-        <div className="mx-auto h-7 w-7 animate-spin rounded-full border-2 border-emerald-700 border-t-transparent" />
+        <div className="mx-auto h-7 w-7 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
         <p className="mt-3 text-xs font-semibold text-slate-600">Loading your applicant portal...</p>
       </div>
     );
@@ -198,7 +198,7 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
         {/* Clean Focused Applicant Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 pb-5">
           <div>
-            <p className="text-xs font-semibold text-emerald-800">Applicant Portal</p>
+            <p className="text-xs font-semibold text-blue-700">Applicant Portal</p>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 mt-1">
               Welcome, {currentUser.fullName}
             </h1>
@@ -230,7 +230,7 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
                 {/* Applied Position Info */}
                 <div className="border-b border-slate-100 pb-4 space-y-1">
                   <div className="flex items-center gap-2 text-xs text-slate-500 flex-wrap">
-                    <span className="font-medium text-emerald-800">Applied Position</span>
+                    <span className="font-medium text-blue-700">Applied Position</span>
                     <span aria-hidden="true">·</span>
                     <span>{app.department || app.vacancyDepartment || 'General'}</span>
                     <span aria-hidden="true">·</span>
@@ -247,13 +247,13 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
                     isCompleted
                       ? 'border-slate-200 bg-slate-50'
                       : isReady
-                        ? 'border-emerald-200 bg-emerald-50/50'
+                        ? 'border-blue-200 bg-blue-50/50'
                         : 'border-slate-200 bg-slate-50'
                   }`}
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <BookOpen className="h-4 w-4 text-emerald-700 shrink-0" />
+                      <BookOpen className="h-4 w-4 text-blue-600 shrink-0" />
                       <h3 className="text-sm font-bold text-slate-900">Online Written Exam</h3>
                     </div>
 
@@ -269,7 +269,7 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
                           : ''}
                       </p>
                     ) : isReady ? (
-                      <p className="text-xs text-emerald-900">
+                      <p className="text-xs text-blue-800">
                         <strong>{qCount} questions</strong> uploaded • Duration:{' '}
                         <strong>{app.examDurationMinutes || 25} mins</strong> • Pass mark:{' '}
                         <strong>{app.examPassingScore || 60}%</strong>
@@ -294,7 +294,7 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
                       ) : (
                         <button
                           onClick={() => openExamForApp(app)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-800 transition"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-blue-700 transition"
                         >
                           <Award className="h-4 w-4" />
                           <span>Score: {app.examPercentage ?? app.examScore ?? 0}% • View Result</span>
@@ -303,7 +303,7 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
                     ) : isReady ? (
                       <button
                         onClick={() => openExamForApp(app)}
-                        className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-md hover:bg-emerald-800 transition"
+                        className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-md hover:bg-blue-700 transition"
                       >
                         <PlayCircle className="h-4 w-4" />
                         <span>Start Exam</span>
@@ -385,17 +385,17 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Job title, skills (e.g. React, Accounting, Project Lead)..."
-                className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-xs text-slate-800 placeholder-slate-400 focus:border-emerald-600 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-xs text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
               />
             </div>
 
             {/* City Filter */}
             <div className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-emerald-700 shrink-0" />
+              <MapPin className="h-4 w-4 text-blue-600 shrink-0" />
               <select
                 value={selectedCity}
                 onChange={(e) => setSelectedCity(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 focus:border-emerald-600 focus:outline-none"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none"
               >
                 {cities.map((c) => (
                   <option key={c} value={c}>
@@ -407,11 +407,11 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
 
             {/* Department Filter */}
             <div className="flex items-center gap-2">
-              <Building className="h-4 w-4 text-emerald-700 shrink-0" />
+              <Building className="h-4 w-4 text-blue-600 shrink-0" />
               <select
                 value={selectedDept}
                 onChange={(e) => setSelectedDept(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 focus:border-emerald-600 focus:outline-none"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none"
               >
                 {departments.map((d) => (
                   <option key={d} value={d}>
@@ -423,7 +423,7 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
 
             <button
               type="submit"
-              className="rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-800 transition"
+              className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-blue-700 transition"
             >
               Find Jobs
             </button>
@@ -444,7 +444,7 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
             {loading ? (
               <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
                 <div className="flex items-center justify-center gap-2.5">
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-700 border-t-transparent" />
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
                   <span>Loading open positions...</span>
                 </div>
               </div>
@@ -468,7 +468,7 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
                     onClick={() => setSelectedVacancy(v)}
                     className={`cursor-pointer rounded-xl border p-4 transition ${
                       isSelected
-                        ? 'border-emerald-600 bg-emerald-50/50 ring-1 ring-emerald-600 shadow-sm'
+                        ? 'border-blue-500 bg-blue-50/50 ring-1 ring-blue-500 shadow-sm'
                         : 'border-slate-200 bg-white hover:border-slate-300 shadow-2xs'
                     }`}
                   >
@@ -482,7 +482,7 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
                         <h3 className="mt-1 text-sm font-bold text-slate-900">{v.title}</h3>
                       </div>
                       {applied && (
-                        <span className="text-[11px] font-semibold text-emerald-700 flex items-center gap-1 shrink-0">
+                        <span className="text-[11px] font-semibold text-blue-600 flex items-center gap-1 shrink-0">
                           <CheckCircle className="h-3.5 w-3.5" /> Applied
                         </span>
                       )}
@@ -498,12 +498,12 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
                         {v.type}
                       </span>
                       {v.salaryRange && (
-                        <div className="flex items-center gap-1 font-bold text-emerald-700">
+                        <div className="flex items-center gap-1 font-bold text-blue-600">
                           <DollarSign className="h-3.5 w-3.5" />
                           <span>{v.salaryRange}</span>
                           <span className={`ml-1 rounded px-1.5 py-0.2 text-[9px] font-bold ${
                             v.isNegotiable !== false
-                              ? 'bg-emerald-100 text-emerald-800'
+                              ? 'bg-emerald-100 text-blue-700'
                               : 'bg-slate-100 text-slate-600'
                           }`}>
                             {v.isNegotiable !== false ? 'Negotiable' : 'Fixed'}
@@ -515,7 +515,7 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
                     {/* Job Deadline on Card */}
                     <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 text-xs">
                       <span className="flex items-center gap-1.5 text-slate-600 text-[11px] font-medium">
-                        <Calendar className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
+                        <Calendar className="h-3.5 w-3.5 text-blue-600 shrink-0" />
                         <span>Deadline: <strong className="text-slate-900 font-bold">{formatDeadline(v.deadline)}</strong></span>
                       </span>
                       {getDeadlineBadge(v.deadline)}
@@ -551,12 +551,12 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
                       {selectedVacancy.salaryRange && (
                         <>
                           <span>•</span>
-                          <span className="font-bold text-emerald-700">
+                          <span className="font-bold text-blue-600">
                             {selectedVacancy.salaryRange}
                           </span>
                           <span className={`rounded px-1.5 py-0.2 text-[10px] font-bold ${
                             selectedVacancy.isNegotiable !== false
-                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                              ? 'bg-emerald-100 text-blue-700 border border-blue-200'
                               : 'bg-slate-100 text-slate-600 border border-slate-200'
                           }`}>
                             {selectedVacancy.isNegotiable !== false ? '✓ Salary is Negotiable' : 'Fixed Salary'}
@@ -567,9 +567,9 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
 
                     {/* Deadline Highlight Bar */}
                     <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <div className="flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs text-emerald-900 font-medium">
-                        <Calendar className="h-4 w-4 text-emerald-700 shrink-0" />
-                        <span>Application Deadline: <strong className="font-bold text-emerald-950">{formatDeadline(selectedVacancy.deadline)}</strong></span>
+                      <div className="flex items-center gap-1.5 rounded-lg bg-blue-50 border border-blue-200 px-3 py-1.5 text-xs text-blue-800 font-medium">
+                        <Calendar className="h-4 w-4 text-blue-600 shrink-0" />
+                        <span>Application Deadline: <strong className="font-bold text-slate-900">{formatDeadline(selectedVacancy.deadline)}</strong></span>
                       </div>
                       {getDeadlineBadge(selectedVacancy.deadline)}
                     </div>
@@ -579,7 +579,7 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
                     {currentUser ? (
                       <button
                         onClick={() => setApplyingVacancy(selectedVacancy)}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-md hover:bg-emerald-800 transition"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-md hover:bg-blue-700 transition"
                       >
                         <Send className="h-3.5 w-3.5" />
                         Apply for this Vacancy
@@ -587,7 +587,7 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
                     ) : (
                       <button
                         onClick={() => onOpenAuth(selectedVacancy, 'register')}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-md hover:bg-emerald-800 transition"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-md hover:bg-blue-700 transition"
                       >
                         <span>Apply Now</span>
                         <ArrowRight className="h-3.5 w-3.5" />
@@ -617,12 +617,12 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({
                 </div>
 
                 {/* Submission note */}
-                <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4 text-xs">
-                  <h4 className="font-bold text-emerald-950 flex items-center gap-1.5">
-                    <FileText className="h-4 w-4 text-emerald-700" />
+                <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4 text-xs">
+                  <h4 className="font-bold text-slate-900 flex items-center gap-1.5">
+                    <FileText className="h-4 w-4 text-blue-600" />
                     Required for Application: Resume / CV
                   </h4>
-                  <p className="mt-1 text-emerald-800">
+                  <p className="mt-1 text-blue-700">
                     Please attach your updated CV (PDF or DOCX). Your contact details and resume will be securely saved in the database for the recruiter to review and contact you.
                   </p>
                 </div>

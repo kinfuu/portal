@@ -39,7 +39,8 @@ import {
   ExternalLink,
   EyeOff,
   Award,
-  Upload
+  Upload,
+  Home,
 } from 'lucide-react';
 import { CreateVacancyModal } from './CreateVacancyModal';
 import { ApplicationDetailModal } from './ApplicationDetailModal';
@@ -47,6 +48,8 @@ import { ExamReviewModal } from './ExamReviewModal';
 import { ExamQuestionsManagerModal } from './ExamQuestionsManagerModal';
 import { ExamAuditLogPanel } from './ExamAuditLogPanel';
 import { OnlineExamModal } from './OnlineExamModal';
+import { WorkspaceShell, WorkspaceNavItem, KpiProgressCard } from './WorkspaceShell';
+import { TopCandidatesPanel } from './TopCandidatesPanel';
 
 export function formatDeadline(deadlineStr?: string | null) {
   if (!deadlineStr) return 'Rolling / Open';
@@ -115,14 +118,16 @@ interface SystemAdminDashboardProps {
   currentUser: User;
   onLogout: () => void;
   onPreviewPublicPortal: () => void;
+  onGoHome?: () => void;
 }
 
 export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
   currentUser,
   onLogout,
   onPreviewPublicPortal,
+  onGoHome,
 }) => {
-  const [activeTab, setActiveTab] = useState<'users' | 'vacancies' | 'applications' | 'documents' | 'exams'>('users');
+  const [activeTab, setActiveTab] = useState<'users' | 'vacancies' | 'applications' | 'documents' | 'exams'>('applications');
   const [examSubTab, setExamSubTab] = useState<'setup' | 'audit'>('setup');
   const [examTabFilter, setExamTabFilter] = useState<'all' | 'closed' | 'open'>('all');
   const [users, setUsers] = useState<User[]>([]);
@@ -243,6 +248,39 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
 
   const [syncLoading, setSyncLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [supabaseDashboardUrl, setSupabaseDashboardUrl] = useState('https://supabase.com/dashboard/projects');
+  const [isSupabaseLinked, setIsSupabaseLinked] = useState(false);
+  const [showSupabaseGuide, setShowSupabaseGuide] = useState(false);
+  const [copiedMigrationSql, setCopiedMigrationSql] = useState(false);
+
+  const loadSupabaseLink = async () => {
+    try {
+      const info = await api.getSupabaseDashboardLink();
+      if (info?.dashboardUrl && info.dashboardUrl.startsWith('https://supabase.com/dashboard/')) {
+        setSupabaseDashboardUrl(info.dashboardUrl);
+        setIsSupabaseLinked(Boolean(info.isSupabase));
+      }
+    } catch {
+      // keep default Supabase projects URL
+    }
+  };
+
+  const handleCopyMigrationSql = async () => {
+    try {
+      const res = await api.getSupabaseMigrationSql();
+      if (res?.sql) {
+        await navigator.clipboard.writeText(res.sql);
+        setCopiedMigrationSql(true);
+        setTimeout(() => setCopiedMigrationSql(false), 2000);
+      }
+    } catch (err: any) {
+      setStatusMessage({ text: err.message || 'Could not load SQL migration script', type: 'error' });
+    }
+  };
+
+  useEffect(() => {
+    loadSupabaseLink();
+  }, []);
 
   const loadData = async () => {
     setLoading(true);
@@ -704,28 +742,279 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
     return true;
   });
 
-  return (
-    <div className="space-y-6">
-      {/* Clean Executive Admin Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 pb-5">
-        <div>
-          <p className="text-xs font-semibold text-purple-800">System Administration</p>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 mt-1">
-            Admin Console
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Manage users, vacancies, applications, documents, and written examinations.
-          </p>
-        </div>
+  const openVacCount = vacancies.filter((v) => !isVacancyClosed(v)).length;
+  const configuredExamsCount = vacancies.filter(
+    (v) => (v.examQuestionCount ?? v.examQuestions?.length ?? 0) > 0
+  ).length;
 
-        <button
-          onClick={onPreviewPublicPortal}
-          className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+  const adminNav: WorkspaceNavItem[] = [
+    {
+      id: 'applications',
+      label: 'Candidate Pipeline',
+      icon: FileText,
+      count: applications.length,
+      active: activeTab === 'applications',
+      onClick: () => setActiveTab('applications'),
+    },
+    {
+      id: 'vacancies',
+      label: 'Jobs & Vacancies',
+      icon: Briefcase,
+      count: vacancies.length,
+      active: activeTab === 'vacancies',
+      onClick: () => setActiveTab('vacancies'),
+    },
+    {
+      id: 'users',
+      label: 'Users & Staff',
+      icon: Users,
+      count: users.length,
+      active: activeTab === 'users',
+      onClick: () => setActiveTab('users'),
+    },
+    {
+      id: 'documents',
+      label: 'Documents',
+      icon: FileCheck,
+      count: documents.length,
+      active: activeTab === 'documents',
+      onClick: () => setActiveTab('documents'),
+    },
+    {
+      id: 'exams',
+      label: 'Written Exams',
+      icon: Award,
+      count: configuredExamsCount,
+      active: activeTab === 'exams',
+      onClick: () => setActiveTab('exams'),
+    },
+  ];
+
+  const adminTools: WorkspaceNavItem[] = [
+    isSupabaseLinked
+      ? {
+          id: 'supabase',
+          label: 'Open Supabase',
+          icon: Database,
+          externalHref: supabaseDashboardUrl,
+          onClick: () => undefined,
+        }
+      : {
+          id: 'supabase-guide',
+          label: 'Connect Supabase',
+          icon: Database,
+          onClick: () => setShowSupabaseGuide(true),
+        },
+    {
+      id: 'public-portal',
+      label: 'Public Portal',
+      icon: Eye,
+      onClick: onPreviewPublicPortal,
+    },
+    ...(onGoHome
+      ? [
+          {
+            id: 'home',
+            label: 'Home Page',
+            icon: Home,
+            onClick: onGoHome,
+          } as WorkspaceNavItem,
+        ]
+      : []),
+  ];
+
+  const adminMeta: Record<typeof activeTab, { title: string; subtitle: string }> = {
+    applications: {
+      title: 'Candidate Pipeline',
+      subtitle: 'Inspect, review, and manage candidate submissions',
+    },
+    vacancies: {
+      title: 'Jobs & Vacancies',
+      subtitle: 'Manage open and archived job postings',
+    },
+    users: {
+      title: 'Users & Staff',
+      subtitle: 'Manage administrators, HR officers, and applicants',
+    },
+    documents: {
+      title: 'Documents Registry',
+      subtitle: 'Verify uploaded candidate resumes and credentials',
+    },
+    exams: {
+      title: 'Written Exams',
+      subtitle: 'Configure question sets, visibility, and audit records',
+    },
+  };
+
+  const activeSearchVal =
+    activeTab === 'users'
+      ? searchQuery
+      : activeTab === 'vacancies'
+      ? vacSearch
+      : activeTab === 'documents'
+      ? docSearch
+      : appSearch;
+
+  const handleAdminSearch = (val: string) => {
+    if (activeTab === 'users') setSearchQuery(val);
+    else if (activeTab === 'vacancies') setVacSearch(val);
+    else if (activeTab === 'documents') setDocSearch(val);
+    else setAppSearch(val);
+  };
+
+  const headerActions = (
+    <>
+      {isSupabaseLinked ? (
+        <a
+          href={supabaseDashboardUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Open your connected Supabase project database"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition whitespace-nowrap"
         >
-          <Eye className="h-4 w-4" />
-          <span>Public Portal</span>
+          <Database className="h-3.5 w-3.5" />
+          <span>Open Supabase</span>
+          <ExternalLink className="h-3 w-3 opacity-75" />
+        </a>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setShowSupabaseGuide(true)}
+          title="Supabase is not connected yet — click for setup steps"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition whitespace-nowrap"
+        >
+          <Database className="h-3.5 w-3.5" />
+          <span>Connect Supabase</span>
         </button>
-      </div>
+      )}
+
+      <button
+        type="button"
+        onClick={loadData}
+        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition whitespace-nowrap"
+      >
+        <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+        <span>Refresh</span>
+      </button>
+
+      {activeTab === 'users' ? (
+        <button
+          type="button"
+          onClick={() => {
+            resetCreateStaffForm();
+            setShowCreateStaffModal(true);
+          }}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4.5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 transition whitespace-nowrap"
+        >
+          <Plus className="h-4 w-4" />
+          <span>Add Staff</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setShowCreateVacancyModal(true)}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4.5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 transition whitespace-nowrap"
+        >
+          <Plus className="h-4 w-4" />
+          <span>Post Vacancy</span>
+        </button>
+      )}
+    </>
+  );
+
+  return (
+    <WorkspaceShell
+      currentUser={currentUser}
+      roleLabel="System Administrator"
+      pageTitle={adminMeta[activeTab].title}
+      pageSubtitle={adminMeta[activeTab].subtitle}
+      searchValue={activeSearchVal}
+      searchPlaceholder="Search here..."
+      onSearchChange={handleAdminSearch}
+      onSearchSubmit={loadData}
+      primaryNav={adminNav}
+      toolNav={adminTools}
+      headerActions={headerActions}
+      onBrandClick={onGoHome}
+      onLogout={onLogout}
+    >
+
+      {/* Modal: Connect Supabase Setup Guide (no secret input UI) */}
+      {showSupabaseGuide && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+              <div className="flex items-center gap-2.5">
+                <Database className="h-5 w-5 text-emerald-700" />
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Connect Your Supabase Database</h3>
+                  <p className="text-[11px] text-slate-500">Currently using the built-in PostgreSQL database</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSupabaseGuide(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-6 text-xs text-slate-700">
+              <p className="text-slate-600">
+                No <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-800">DATABASE_URL</code> secret is configured yet, so this portal is running on the built-in PostgreSQL database instead of Supabase.
+              </p>
+
+              <ol className="list-decimal space-y-2.5 pl-4 text-slate-700">
+                <li>
+                  Open your project in Supabase and go to <strong>Connect → Transaction Pooler</strong> (port <code className="font-mono text-[11px]">6543</code>) to copy your PostgreSQL URI.
+                </li>
+                <li>
+                  In AI Studio, open <strong>Settings → Secrets</strong> and add a secret named{' '}
+                  <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-800">DATABASE_URL</code>{' '}
+                  with your Supabase connection URI.
+                </li>
+                <li>
+                  Optional: copy the setup SQL below and run it in Supabase <strong>SQL Editor</strong> to initialize all tables (or let the server create them automatically on startup).
+                </li>
+                <li>
+                  Once connected, this button will change to <strong>Open Supabase</strong> and jump directly to your project dashboard.
+                </li>
+              </ol>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={handleCopyMigrationSql}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-50 transition"
+                >
+                  {copiedMigrationSql ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>{copiedMigrationSql ? 'SQL Copied' : 'Copy Setup SQL'}</span>
+                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowSupabaseGuide(false)}
+                    className="rounded-lg px-3.5 py-2 font-semibold text-slate-600 hover:bg-slate-100"
+                  >
+                    Close
+                  </button>
+                  <a
+                    href={supabaseDashboardUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700 transition"
+                  >
+                    <span>Open Supabase</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Global Status Banner */}
       {statusMessage && (
@@ -741,7 +1030,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
             {statusMessage.type === 'success' && lastPublishedExamVacancy && (
               <button
                 onClick={() => setPreviewExamVacancy(lastPublishedExamVacancy)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 transition"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition"
               >
                 <Play className="h-3.5 w-3.5" />
                 <span>Start Exam</span>
@@ -760,132 +1049,41 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
         </div>
       )}
 
-      {/* KPI Metrics Summary */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div
+      {/* 4 Signature KPI Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiProgressCard
+          label="Total Users"
+          value={users.length}
+          icon={Users}
+          progress={users.length > 0 ? Math.min(100, (users.length / Math.max(users.length, 15)) * 100) : 0}
+          active={activeTab === 'users'}
           onClick={() => setActiveTab('users')}
-          className={`cursor-pointer rounded-xl border p-4 transition ${
-            activeTab === 'users' ? 'border-purple-600 bg-purple-50/40' : 'border-slate-200 bg-white hover:border-slate-300'
-          }`}
-        >
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>Users</span>
-            <Users className="h-4 w-4 text-slate-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{users.length}</div>
-          <p className="text-[11px] text-slate-500 mt-0.5">Admins, HR, Applicants</p>
-        </div>
-
-        <div
+        />
+        <KpiProgressCard
+          label="Vacancies"
+          value={vacancies.length}
+          icon={Briefcase}
+          subtitle={`${openVacCount} open · ${vacancies.length - openVacCount} closed`}
+          progress={vacancies.length > 0 ? (openVacCount / vacancies.length) * 100 : 0}
+          active={activeTab === 'vacancies'}
           onClick={() => setActiveTab('vacancies')}
-          className={`cursor-pointer rounded-xl border p-4 transition ${
-            activeTab === 'vacancies' ? 'border-purple-600 bg-purple-50/40' : 'border-slate-200 bg-white hover:border-slate-300'
-          }`}
-        >
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>Vacancies</span>
-            <Briefcase className="h-4 w-4 text-slate-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{vacancies.length}</div>
-          <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-            <span className="text-emerald-700 font-medium">{vacancies.filter((v) => !isVacancyClosed(v)).length} open</span>
-            {' · '}
-            <span className="text-amber-700 font-medium">{vacancies.filter((v) => isVacancyClosed(v)).length} closed</span>
-          </p>
-        </div>
-
-        <div
+        />
+        <KpiProgressCard
+          label="Applications"
+          value={applications.length}
+          icon={FileText}
+          progress={applications.length > 0 ? Math.min(100, (applications.length / Math.max(applications.length, 20)) * 100) : 0}
+          active={activeTab === 'applications'}
           onClick={() => setActiveTab('applications')}
-          className={`cursor-pointer rounded-xl border p-4 transition ${
-            activeTab === 'applications' ? 'border-purple-600 bg-purple-50/40' : 'border-slate-200 bg-white hover:border-slate-300'
-          }`}
-        >
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>Applications</span>
-            <FileText className="h-4 w-4 text-slate-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{applications.length}</div>
-          <p className="text-[11px] text-slate-500 mt-0.5">Candidate submissions</p>
-        </div>
-
-        <div
+        />
+        <KpiProgressCard
+          label="Documents"
+          value={documents.length}
+          icon={FileCheck}
+          progress={applications.length > 0 ? Math.min(100, (documents.length / Math.max(applications.length, 1)) * 100) : 0}
+          active={activeTab === 'documents'}
           onClick={() => setActiveTab('documents')}
-          className={`cursor-pointer rounded-xl border p-4 transition ${
-            activeTab === 'documents' ? 'border-purple-600 bg-purple-50/40' : 'border-slate-200 bg-white hover:border-slate-300'
-          }`}
-        >
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>Documents</span>
-            <FileCheck className="h-4 w-4 text-slate-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{documents.length}</div>
-          <p className="text-[11px] text-slate-500 mt-0.5">Uploaded credentials & CVs</p>
-        </div>
-      </div>
-
-      {/* Primary Navigation Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-        <div className="flex flex-wrap gap-1.5 text-xs font-semibold">
-          <button
-            onClick={() => setActiveTab('users')}
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 transition tabular-nums ${
-              activeTab === 'users' ? 'bg-purple-900 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <Users className="h-3.5 w-3.5" />
-            <span>Users ({users.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('vacancies')}
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 transition tabular-nums ${
-              activeTab === 'vacancies' ? 'bg-purple-900 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <Briefcase className="h-3.5 w-3.5" />
-            <span>Vacancies ({vacancies.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('applications')}
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 transition tabular-nums ${
-              activeTab === 'applications' ? 'bg-purple-900 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <FileText className="h-3.5 w-3.5" />
-            <span>Applications ({applications.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('documents')}
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 transition tabular-nums ${
-              activeTab === 'documents' ? 'bg-purple-900 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <FileCheck className="h-3.5 w-3.5" />
-            <span>Documents ({documents.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('exams')}
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 transition tabular-nums ${
-              activeTab === 'exams' ? 'bg-purple-900 text-white shadow-xs' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <Award className="h-4 w-4" />
-            <span>
-              Written Exams ({vacancies.filter((v) => (v.examQuestionCount ?? v.examQuestions?.length ?? 0) > 0).length}/{vacancies.length})
-            </span>
-          </button>
-        </div>
-
-        <button
-          onClick={loadData}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          <span>Refresh</span>
-        </button>
+        />
       </div>
 
       {/* ---------------- Tab 1: Users Table ---------------- */}
@@ -901,14 +1099,14 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && loadData()}
-                  className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-purple-600 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
                 />
               </div>
 
               <select
                 value={roleFilter}
                 onChange={(e) => setRoleFilter(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:border-purple-600 focus:outline-none"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:border-blue-600 focus:outline-none"
               >
                 <option value="All">All Roles</option>
                 <option value="system_admin">System Admin</option>
@@ -923,14 +1121,14 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                 resetCreateStaffForm();
                 setShowCreateStaffModal(true);
               }}
-              className="flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-purple-900 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-purple-950 transition"
+              className="flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-700 transition"
             >
               <UserPlus className="h-4 w-4" />
               <span>Add Staff / User</span>
             </button>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <div className="overflow-x-auto surface-card rounded-2xl">
             <table className="w-full min-w-[780px] text-left text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                 <tr>
@@ -959,7 +1157,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                         <td className="px-4 py-3">
                           <div className="font-bold text-slate-900">{u.fullName}</div>
                           <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500 font-mono tabular-nums">
-                            <span className="text-purple-800 font-semibold">{displayCode}</span>
+                            <span className="text-blue-700 font-semibold">{displayCode}</span>
                             {u.location && (
                               <>
                                 <span>·</span>
@@ -1009,7 +1207,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                           <div className="flex items-center justify-end gap-1">
                             <button
                               onClick={() => handleStartEditUser(u)}
-                              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-purple-700 transition"
+                              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-blue-600 transition"
                               title="Edit User Profile & Role"
                             >
                               <Edit className="h-4 w-4" />
@@ -1066,7 +1264,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
             </div>
             <button
               onClick={() => setShowCreateVacancyModal(true)}
-              className="flex items-center gap-1.5 rounded-xl bg-purple-900 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-purple-950 transition"
+              className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-700 transition"
             >
               <Plus className="h-4 w-4" />
               <span>Create New Vacancy</span>
@@ -1081,7 +1279,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                 placeholder="Search job title, location or requirements..."
                 value={vacSearch}
                 onChange={(e) => setVacSearch(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-slate-900 focus:border-purple-600 focus:outline-none"
+                className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
 
@@ -1090,7 +1288,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
               <select
                 value={vacVisibilityFilter}
                 onChange={(e) => setVacVisibilityFilter(e.target.value as any)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 focus:border-purple-600 focus:outline-none"
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 focus:border-blue-600 focus:outline-none"
               >
                 <option value="All">All in Database ({vacancies.length})</option>
                 <option value="active">Active Public Portal Only ({vacancies.filter((v) => !isVacancyClosed(v)).length})</option>
@@ -1103,7 +1301,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
               <select
                 value={vacDeptFilter}
                 onChange={(e) => setVacDeptFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 focus:border-purple-600 focus:outline-none"
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 focus:border-blue-600 focus:outline-none"
               >
                 <option value="All">All Departments</option>
                 <option value="Technology & IT">Technology & IT</option>
@@ -1141,10 +1339,10 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       <div className="flex items-start justify-between">
                         <div>
                           <div className="flex items-center gap-1.5">
-                            <span className="rounded-md bg-purple-900 px-2 py-0.5 text-[11px] font-mono font-bold text-white shadow-2xs">
+                            <span className="rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-mono font-bold text-white shadow-2xs">
                               #{seqPadded} ({code})
                             </span>
-                            <span className="rounded-md bg-purple-50 px-2 py-0.5 text-[10px] font-bold text-purple-700 border border-purple-200">
+                            <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-600 border border-blue-200">
                               {v.department}
                             </span>
                           </div>
@@ -1191,7 +1389,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
 
                       <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px]">
                         <span className="flex items-center gap-1.5 text-slate-600 font-medium">
-                          <Calendar className="h-3.5 w-3.5 text-purple-700 shrink-0" />
+                          <Calendar className="h-3.5 w-3.5 text-blue-600 shrink-0" />
                           <span>Deadline: <strong className="text-slate-900 font-bold">{formatDeadline(v.deadline)}</strong></span>
                         </span>
                         {getDeadlineBadge(v.deadline)}
@@ -1212,7 +1410,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     <div className="mt-4 flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-100 pt-3 text-xs">
                       <button
                         onClick={() => setManagingExamVacancy(v)}
-                        className="flex items-center gap-1 rounded-lg border border-purple-300 bg-purple-900 px-2.5 py-1 text-xs font-bold text-white hover:bg-purple-950 transition shadow-2xs"
+                        className="flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-blue-700 transition shadow-2xs"
                         title="Upload written exam questions (.PDF, image, .CSV, .JSON, .TXT or builder) and control result visibility"
                       >
                         <Upload className="h-3.5 w-3.5" />
@@ -1222,7 +1420,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       {(v.examQuestionCount ?? v.examQuestions?.length ?? 0) > 0 && (
                         <button
                           onClick={() => setPreviewExamVacancy(v)}
-                          className="flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-800 transition shadow-2xs"
+                          className="flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-blue-700 transition shadow-2xs"
                           title="Start and display the uploaded written exam"
                         >
                           <Play className="h-3.5 w-3.5" />
@@ -1257,7 +1455,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
 
                       <button
                         onClick={() => handleStartEditVacancy(v)}
-                        className="flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-bold text-purple-800 hover:bg-purple-100 transition"
+                        className="flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700 hover:bg-blue-100 transition"
                       >
                         <Edit className="h-3.5 w-3.5" />
                         <span>Edit</span>
@@ -1288,11 +1486,12 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
 
       {/* ---------------- Tab 3: Applications Table ---------------- */}
       {activeTab === 'applications' && (
-        <div className="space-y-4">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">Candidate Applications Master Records</h3>
-            <p className="text-xs text-slate-500">
-              System Admin full inspection and editing of candidate applications, stages, and evaluations.
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_316px] items-start">
+        <div className="surface-card rounded-2xl overflow-hidden">
+          <div className="p-5 pb-3">
+            <h3 className="text-[17px] font-bold text-slate-900">Candidate List</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Full inspection and management of candidate applications, stages, and written exams.
             </p>
           </div>
 
@@ -1304,7 +1503,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                 value={appSearch}
                 onChange={(e) => setAppSearch(e.target.value)}
                 placeholder="Search candidate name, email, or position..."
-                className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-purple-600 focus:outline-none"
+                className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
 
@@ -1313,7 +1512,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
               <select
                 value={appStatusFilter}
                 onChange={(e) => setAppStatusFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 focus:border-purple-600 focus:outline-none"
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 focus:border-blue-600 focus:outline-none"
               >
                 <option value="All">All Stages</option>
                 <option value="Submitted">Submitted</option>
@@ -1330,7 +1529,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
               <select
                 value={appDeptFilter}
                 onChange={(e) => setAppDeptFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 focus:border-purple-600 focus:outline-none"
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 focus:border-blue-600 focus:outline-none"
               >
                 <option value="All">All Departments</option>
                 <option value="Technology & IT">Technology & IT</option>
@@ -1341,8 +1540,8 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-            <table className="w-full text-left text-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[780px] text-left text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                 <tr>
                   <th className="px-4 py-3 font-bold">Candidate</th>
@@ -1369,7 +1568,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       <tr key={app.id} className="hover:bg-slate-50/70 transition">
                         <td className="px-4 py-3.5">
                           <div className="flex items-center gap-1.5">
-                            <span className="rounded bg-purple-100 text-purple-900 font-mono font-bold text-[11px] px-2 py-0.5 shadow-2xs">
+                            <span className="rounded bg-blue-100 text-blue-600 font-mono font-bold text-[11px] px-2 py-0.5 shadow-2xs">
                               #{seqPadded} ({code})
                             </span>
                             <span className="font-bold text-slate-900">{app.applicantName}</span>
@@ -1425,7 +1624,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                             </div>
                             <button
                               onClick={() => setReviewingExamApp(app)}
-                              className="text-[11px] font-semibold text-purple-800 hover:underline flex items-center gap-1"
+                              className="text-[11px] font-semibold text-blue-700 hover:underline flex items-center gap-1"
                             >
                               <Eye className="h-3 w-3" /> Inspect / Toggle Hide
                             </button>
@@ -1454,7 +1653,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => handleStartEditApplication(app)}
-                            className="flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-bold text-purple-800 hover:bg-purple-100 transition"
+                            className="flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700 hover:bg-blue-100 transition"
                             title="Edit Application Data"
                           >
                             <Edit className="h-3.5 w-3.5" />
@@ -1495,6 +1694,12 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
             </table>
           </div>
         </div>
+        <TopCandidatesPanel
+          applications={applications}
+          onSelectCandidate={(app) => setSelectedAppId(app.id)}
+          onInspectExam={(app) => setReviewingExamApp(app)}
+        />
+        </div>
       )}
 
       {/* ---------------- Tab 4: Documents Registry ---------------- */}
@@ -1515,7 +1720,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                 value={docSearch}
                 onChange={(e) => setDocSearch(e.target.value)}
                 placeholder="Search file name, candidate name or position..."
-                className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-purple-600 focus:outline-none"
+                className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
 
@@ -1524,7 +1729,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
               <select
                 value={docStatusFilter}
                 onChange={(e) => setDocStatusFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 focus:border-purple-600 focus:outline-none"
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 focus:border-blue-600 focus:outline-none"
               >
                 <option value="All">All Statuses</option>
                 <option value="Verified">Verified</option>
@@ -1535,7 +1740,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <div className="overflow-hidden surface-card rounded-2xl">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                 <tr>
@@ -1559,7 +1764,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     <tr key={doc.id} className="hover:bg-slate-50/70 transition">
                       <td className="px-4 py-3">
                         <div className="font-bold text-slate-900">{doc.file_name || doc.fileName}</div>
-                        <div className="text-[11px] text-purple-700 font-semibold">{doc.document_type || doc.documentType}</div>
+                        <div className="text-[11px] text-blue-600 font-semibold">{doc.document_type || doc.documentType}</div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-semibold text-slate-900">{doc.applicant_name}</div>
@@ -1590,7 +1795,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => handleStartEditDocument(doc)}
-                            className="flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-bold text-purple-800 hover:bg-purple-100 transition"
+                            className="flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700 hover:bg-blue-100 transition"
                             title="Edit Document Status"
                           >
                             <Edit className="h-3.5 w-3.5" />
@@ -1655,7 +1860,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   onClick={() => setExamSubTab('setup')}
                   className={`rounded-lg px-3.5 py-1.5 font-bold transition ${
                     examSubTab === 'setup'
-                      ? 'bg-purple-900 text-white shadow-xs'
+                      ? 'bg-blue-600 text-white shadow-xs'
                       : 'text-slate-700 hover:text-slate-900'
                   }`}
                 >
@@ -1665,7 +1870,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   onClick={() => setExamSubTab('audit')}
                   className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 font-bold transition ${
                     examSubTab === 'audit'
-                      ? 'bg-purple-900 text-white shadow-xs'
+                      ? 'bg-blue-600 text-white shadow-xs'
                       : 'text-slate-700 hover:text-slate-900'
                   }`}
                 >
@@ -1680,7 +1885,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     onClick={() => setExamTabFilter('all')}
                     className={`rounded-lg px-3 py-1.5 font-bold border transition ${
                       examTabFilter === 'all'
-                        ? 'bg-purple-900 text-white border-purple-900'
+                        ? 'bg-blue-600 text-white border-blue-600'
                         : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                     }`}
                   >
@@ -1700,7 +1905,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     onClick={() => setExamTabFilter('open')}
                     className={`rounded-lg px-3 py-1.5 font-bold border transition ${
                       examTabFilter === 'open'
-                        ? 'bg-emerald-700 text-white border-emerald-700'
+                        ? 'bg-blue-600 text-white border-blue-600'
                         : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
                     }`}
                   >
@@ -1714,7 +1919,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
           {examSubTab === 'audit' ? (
             <ExamAuditLogPanel vacancies={vacancies} />
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+            <div className="overflow-hidden surface-card rounded-2xl">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                 <tr>
@@ -1747,7 +1952,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       <tr key={v.id} className="hover:bg-slate-50/70 transition">
                         <td className="px-4 py-3.5">
                           <div className="flex items-center gap-1.5">
-                            <span className="rounded bg-purple-100 text-purple-900 font-mono font-bold text-[10px] px-1.5 py-0.5">
+                            <span className="rounded bg-blue-100 text-blue-600 font-mono font-bold text-[10px] px-1.5 py-0.5">
                               {code}
                             </span>
                             <span className="font-bold text-slate-900">{v.title}</span>
@@ -1801,7 +2006,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                             {qCount > 0 && (
                               <button
                                 onClick={() => setPreviewExamVacancy(v)}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-800 transition"
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-700 transition"
                               >
                                 <Play className="h-3.5 w-3.5" />
                                 <span>Start Exam</span>
@@ -1809,7 +2014,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                             )}
                             <button
                               onClick={() => setManagingExamVacancy(v)}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-purple-900 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-purple-950 transition"
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-700 transition"
                             >
                               <Upload className="h-3.5 w-3.5" />
                               <span>{qCount > 0 ? 'Edit / Upload Exam' : 'Upload Exam'}</span>
@@ -1849,18 +2054,18 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
       {showCreateStaffModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
           <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 bg-purple-900 px-6 py-4 text-white">
+            <div className="flex items-center justify-between border-b border-slate-200 bg-blue-600 px-6 py-4 text-white">
               <div className="flex items-center gap-2.5">
-                <UserPlus className="h-5 w-5 text-purple-200" />
+                <UserPlus className="h-5 w-5 text-blue-200" />
                 <div>
                   <h3 className="text-sm font-bold leading-tight">Add Staff or User</h3>
-                  <p className="text-[11px] text-purple-200/90">Provide contact details, department, and login credentials</p>
+                  <p className="text-[11px] text-blue-200/90">Provide contact details, department, and login credentials</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCreateStaffModal(false)}
-                className="rounded-lg p-1 text-purple-200 hover:bg-white/10 hover:text-white transition"
+                className="rounded-lg p-1 text-blue-200 hover:bg-white/10 hover:text-white transition"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1887,7 +2092,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       value={newStaffName}
                       onChange={(e) => setNewStaffName(e.target.value)}
                       placeholder="e.g. Solomon Girma"
-                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-blue-600 focus:outline-none"
                     />
                   </div>
                   <div>
@@ -1898,7 +2103,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       value={newStaffEmail}
                       onChange={(e) => setNewStaffEmail(e.target.value)}
                       placeholder="e.g. solomon@company.et"
-                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-blue-600 focus:outline-none"
                     />
                   </div>
                   <div>
@@ -1909,7 +2114,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       value={newStaffPhone}
                       onChange={(e) => setNewStaffPhone(e.target.value)}
                       placeholder="e.g. +251 911 234 567"
-                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 tabular-nums focus:border-purple-600 focus:outline-none"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 tabular-nums focus:border-blue-600 focus:outline-none"
                     />
                   </div>
                   <div>
@@ -1919,7 +2124,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       value={newStaffLocation}
                       onChange={(e) => setNewStaffLocation(e.target.value)}
                       placeholder="e.g. Addis Ababa"
-                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-blue-600 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -1936,7 +2141,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     <select
                       value={newStaffRole}
                       onChange={(e) => setNewStaffRole(e.target.value as any)}
-                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900 focus:border-purple-600 focus:outline-none"
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
                     >
                       <option value="hr_employee">HR Officer (Talent Reviewer)</option>
                       <option value="hr_admin">HR Administrator (Director)</option>
@@ -1953,7 +2158,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       value={newStaffEmployeeId}
                       onChange={(e) => setNewStaffEmployeeId(e.target.value)}
                       placeholder="e.g. EMP-014"
-                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-slate-900 tabular-nums focus:border-purple-600 focus:outline-none"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-slate-900 tabular-nums focus:border-blue-600 focus:outline-none"
                     />
                   </div>
                   {newStaffRole !== 'applicant' && (
@@ -1964,7 +2169,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                           required
                           value={newStaffDepartment}
                           onChange={(e) => setNewStaffDepartment(e.target.value)}
-                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-blue-600 focus:outline-none"
                         >
                           {STAFF_DEPARTMENTS.map((dept) => (
                             <option key={dept} value={dept}>
@@ -1981,7 +2186,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                           value={newStaffJobTitle}
                           onChange={(e) => setNewStaffJobTitle(e.target.value)}
                           placeholder="e.g. Senior HR Officer"
-                          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-blue-600 focus:outline-none"
                         />
                       </div>
                     </>
@@ -2005,7 +2210,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                         value={newStaffPassword}
                         onChange={(e) => setNewStaffPassword(e.target.value)}
                         placeholder="Min. 6 characters"
-                        className="w-full rounded-xl border border-slate-300 px-3 py-2 pr-9 text-slate-900 focus:border-purple-600 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 pr-9 text-slate-900 focus:border-blue-600 focus:outline-none"
                       />
                       <button
                         type="button"
@@ -2030,7 +2235,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       className={`mt-1 w-full rounded-xl border px-3 py-2 text-slate-900 focus:outline-none ${
                         newStaffConfirmPassword && newStaffConfirmPassword !== newStaffPassword
                           ? 'border-rose-400 focus:border-rose-500'
-                          : 'border-slate-300 focus:border-purple-600'
+                          : 'border-slate-300 focus:border-blue-600'
                       }`}
                     />
                     {newStaffConfirmPassword && newStaffConfirmPassword !== newStaffPassword && (
@@ -2051,7 +2256,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                 <button
                   type="submit"
                   disabled={staffActionLoading}
-                  className="rounded-xl bg-purple-900 px-5 py-2 font-bold text-white hover:bg-purple-950 disabled:opacity-50"
+                  className="rounded-xl bg-blue-600 px-5 py-2 font-bold text-white hover:bg-blue-700 disabled:opacity-50"
                 >
                   {staffActionLoading ? 'Creating...' : 'Create Account'}
                 </button>
@@ -2065,18 +2270,18 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
       {editingUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
           <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 bg-purple-900 px-6 py-4 text-white">
+            <div className="flex items-center justify-between border-b border-slate-200 bg-blue-600 px-6 py-4 text-white">
               <div className="flex items-center gap-2.5">
-                <Edit className="h-5 w-5 text-purple-200" />
+                <Edit className="h-5 w-5 text-blue-200" />
                 <div>
                   <h3 className="text-sm font-bold leading-tight">Edit User Profile</h3>
-                  <p className="text-[11px] text-purple-200/90">Update contact details, role, and account status</p>
+                  <p className="text-[11px] text-blue-200/90">Update contact details, role, and account status</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingUser(null)}
-                className="rounded-lg p-1 text-purple-200 hover:bg-white/10 hover:text-white transition"
+                className="rounded-lg p-1 text-blue-200 hover:bg-white/10 hover:text-white transition"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2097,7 +2302,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     required
                     value={editUserName}
                     onChange={(e) => setEditUserName(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-blue-600 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -2107,7 +2312,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     required
                     value={editUserEmail}
                     onChange={(e) => setEditUserEmail(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-blue-600 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -2117,7 +2322,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     value={editUserPhone}
                     onChange={(e) => setEditUserPhone(e.target.value)}
                     placeholder="e.g. +251 911 234 567"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 tabular-nums focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 tabular-nums focus:border-blue-600 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -2127,7 +2332,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     value={editUserLocation}
                     onChange={(e) => setEditUserLocation(e.target.value)}
                     placeholder="e.g. Addis Ababa"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-blue-600 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -2135,7 +2340,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   <select
                     value={editUserRole}
                     onChange={(e) => setEditUserRole(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
                   >
                     <option value="system_admin">System Administrator</option>
                     <option value="hr_admin">HR Administrator (Director)</option>
@@ -2148,7 +2353,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   <select
                     value={editUserStatus}
                     onChange={(e) => setEditUserStatus(e.target.value as 'Active' | 'Inactive')}
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
                   >
                     <option value="Active">Active</option>
                     <option value="Inactive">Inactive</option>
@@ -2161,7 +2366,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     value={editUserEmployeeId}
                     onChange={(e) => setEditUserEmployeeId(e.target.value)}
                     placeholder="e.g. EMP-014"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-slate-900 tabular-nums focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-slate-900 tabular-nums focus:border-blue-600 focus:outline-none"
                   />
                 </div>
                 {editUserRole !== 'applicant' && (
@@ -2171,7 +2376,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       <select
                         value={editUserDepartment}
                         onChange={(e) => setEditUserDepartment(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-blue-600 focus:outline-none"
                       >
                         {STAFF_DEPARTMENTS.map((dept) => (
                           <option key={dept} value={dept}>
@@ -2187,7 +2392,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                         value={editUserJobTitle}
                         onChange={(e) => setEditUserJobTitle(e.target.value)}
                         placeholder="e.g. Senior HR Officer"
-                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-blue-600 focus:outline-none"
                       />
                     </div>
                   </>
@@ -2205,7 +2410,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                 <button
                   type="submit"
                   disabled={editUserLoading}
-                  className="rounded-xl bg-purple-900 px-5 py-2 font-bold text-white hover:bg-purple-950 disabled:opacity-50"
+                  className="rounded-xl bg-blue-600 px-5 py-2 font-bold text-white hover:bg-blue-700 disabled:opacity-50"
                 >
                   {editUserLoading ? 'Saving...' : 'Save Changes'}
                 </button>
@@ -2271,12 +2476,12 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
       {editingVacancy && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
           <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-purple-200 bg-purple-900 px-6 py-4 text-white">
+            <div className="flex items-center justify-between border-b border-blue-200 bg-blue-600 px-6 py-4 text-white">
               <div className="flex items-center gap-2">
-                <Briefcase className="h-5 w-5 text-purple-200" />
+                <Briefcase className="h-5 w-5 text-blue-200" />
                 <h3 className="font-bold">Edit Vacancy in Database</h3>
               </div>
-              <button onClick={() => setEditingVacancy(null)} className="text-purple-200 hover:text-white">✕</button>
+              <button onClick={() => setEditingVacancy(null)} className="text-blue-200 hover:text-white">✕</button>
             </div>
 
             <form onSubmit={handleSaveEditVacancy} className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
@@ -2288,7 +2493,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     required
                     value={editTitle}
                     onChange={(e) => setEditTitle(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none"
                   />
                 </div>
 
@@ -2297,7 +2502,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   <select
                     value={editDept}
                     onChange={(e) => setEditDept(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none font-semibold"
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none font-semibold"
                   >
                     <option value="Technology & IT">Technology & IT</option>
                     <option value="Banking & Finance">Banking & Finance</option>
@@ -2316,7 +2521,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     required
                     value={editLocation}
                     onChange={(e) => setEditLocation(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none"
                   />
                 </div>
 
@@ -2325,7 +2530,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   <select
                     value={editType}
                     onChange={(e) => setEditType(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none font-semibold"
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none font-semibold"
                   >
                     <option value="Full-time">Full-time</option>
                     <option value="Part-time">Part-time</option>
@@ -2342,11 +2547,11 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     required
                     value={editExpLevel}
                     onChange={(e) => setEditExpLevel(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none"
                   />
                 </div>
 
-                <div className="col-span-1 md:col-span-2 rounded-xl border border-purple-100 bg-purple-50/50 p-3 space-y-2">
+                <div className="col-span-1 md:col-span-2 rounded-xl border border-blue-100 bg-blue-50/50 p-3 space-y-2">
                   <label className="font-bold text-slate-800 block text-xs">Salary & Budget Negotiations (ETB)</label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
@@ -2356,7 +2561,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                         value={editMinSalary}
                         onChange={(e) => setEditMinSalary(e.target.value)}
                         placeholder="e.g. 40000"
-                        className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                        className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900 focus:border-blue-600 focus:outline-none"
                       />
                     </div>
                     <div>
@@ -2366,7 +2571,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                         value={editMaxSalary}
                         onChange={(e) => setEditMaxSalary(e.target.value)}
                         placeholder="e.g. 65000"
-                        className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                        className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900 focus:border-blue-600 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -2377,7 +2582,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       value={editSalary}
                       onChange={(e) => setEditSalary(e.target.value)}
                       placeholder="e.g. 40,000 - 65,000 ETB / month"
-                      className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900 focus:border-purple-600 focus:outline-none"
+                      className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900 focus:border-blue-600 focus:outline-none"
                     />
                   </div>
                   <div className="flex items-center gap-2 pt-1">
@@ -2386,7 +2591,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       id="editIsNegotiableBox"
                       checked={editIsNegotiable}
                       onChange={(e) => setEditIsNegotiable(e.target.checked)}
-                      className="h-4 w-4 rounded text-purple-700 focus:ring-purple-600"
+                      className="h-4 w-4 rounded text-blue-600 focus:ring-blue-600"
                     />
                     <label htmlFor="editIsNegotiableBox" className="text-xs font-semibold text-slate-700 cursor-pointer">
                       Salary is negotiable based on candidate qualifications
@@ -2400,7 +2605,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     type="date"
                     value={editDeadline}
                     onChange={(e) => setEditDeadline(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none"
                   />
                 </div>
 
@@ -2409,7 +2614,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   <select
                     value={editStatus}
                     onChange={(e) => setEditStatus(e.target.value as any)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none font-semibold"
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none font-semibold"
                   >
                     <option value="Open">Open (Active & Receiving Applications)</option>
                     <option value="Closed">Closed (Hidden from public applications)</option>
@@ -2424,7 +2629,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   required
                   value={editDescription}
                   onChange={(e) => setEditDescription(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none"
                 />
               </div>
 
@@ -2435,7 +2640,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   required
                   value={editRequirements}
                   onChange={(e) => setEditRequirements(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none"
                 />
               </div>
 
@@ -2450,7 +2655,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                 <button
                   type="submit"
                   disabled={editVacLoading}
-                  className="rounded-lg bg-purple-900 px-5 py-2 font-bold text-white shadow-xs hover:bg-purple-950 disabled:opacity-50"
+                  className="rounded-lg bg-blue-600 px-5 py-2 font-bold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
                 >
                   {editVacLoading ? 'Saving...' : 'Save Vacancy Changes'}
                 </button>
@@ -2464,12 +2669,12 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
       {editingApplication && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
           <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-purple-200 bg-purple-900 px-6 py-4 text-white">
+            <div className="flex items-center justify-between border-b border-blue-200 bg-blue-600 px-6 py-4 text-white">
               <div className="flex items-center gap-2">
-                <Edit className="h-5 w-5 text-purple-200" />
+                <Edit className="h-5 w-5 text-blue-200" />
                 <h3 className="font-bold">Edit Candidate Application in Database</h3>
               </div>
-              <button onClick={() => setEditingApplication(null)} className="text-purple-200 hover:text-white">✕</button>
+              <button onClick={() => setEditingApplication(null)} className="text-blue-200 hover:text-white">✕</button>
             </div>
 
             <form onSubmit={handleSaveEditApplication} className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
@@ -2481,7 +2686,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     required
                     value={editAppName}
                     onChange={(e) => setEditAppName(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none"
                   />
                 </div>
 
@@ -2492,7 +2697,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     required
                     value={editAppEmail}
                     onChange={(e) => setEditAppEmail(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none"
                   />
                 </div>
 
@@ -2503,7 +2708,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     required
                     value={editAppPhone}
                     onChange={(e) => setEditAppPhone(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none"
                   />
                 </div>
 
@@ -2513,11 +2718,11 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     type="text"
                     value={editAppDept}
                     onChange={(e) => setEditAppDept(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none"
                   />
                 </div>
 
-                <div className="col-span-1 md:col-span-2 rounded-xl border border-purple-100 bg-purple-50/50 p-3 space-y-2.5">
+                <div className="col-span-1 md:col-span-2 rounded-xl border border-blue-100 bg-blue-50/50 p-3 space-y-2.5">
                   <span className="font-bold text-slate-800 block text-xs">Candidate Compensation & Availability</span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
@@ -2527,7 +2732,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                         value={editExpectedSalary}
                         onChange={(e) => setEditExpectedSalary(e.target.value)}
                         placeholder="e.g. 55,000 ETB / month"
-                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900 focus:border-purple-600 focus:outline-none text-xs"
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900 focus:border-blue-600 focus:outline-none text-xs"
                       />
                     </div>
                     <div>
@@ -2535,7 +2740,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       <select
                         value={editSalaryPref}
                         onChange={(e) => setEditSalaryPref(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900 focus:border-purple-600 focus:outline-none text-xs"
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900 focus:border-blue-600 focus:outline-none text-xs"
                       >
                         <option value="Negotiable">Negotiable</option>
                         <option value="Open to discussion">Open to discussion</option>
@@ -2547,7 +2752,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       <select
                         value={editNoticePeriod}
                         onChange={(e) => setEditNoticePeriod(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900 focus:border-purple-600 focus:outline-none text-xs"
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900 focus:border-blue-600 focus:outline-none text-xs"
                       >
                         <option value="Immediate">Immediate</option>
                         <option value="1 Week">1 Week</option>
@@ -2561,7 +2766,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       <select
                         value={editEmploymentStatus}
                         onChange={(e) => setEditEmploymentStatus(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900 focus:border-purple-600 focus:outline-none text-xs"
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900 focus:border-blue-600 focus:outline-none text-xs"
                       >
                         <option value="Active Candidate">Active Candidate</option>
                         <option value="Employed (Looking)">Employed (Looking)</option>
@@ -2576,7 +2781,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                       id="editIsSalaryNegotiableBox"
                       checked={editIsSalaryNegotiable}
                       onChange={(e) => setEditIsSalaryNegotiable(e.target.checked)}
-                      className="h-4 w-4 rounded text-purple-700 focus:ring-purple-600"
+                      className="h-4 w-4 rounded text-blue-600 focus:ring-blue-600"
                     />
                     <label htmlFor="editIsSalaryNegotiableBox" className="text-xs font-semibold text-slate-700 cursor-pointer">
                       Candidate is open to salary negotiations
@@ -2589,7 +2794,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   <select
                     value={editAppStatus}
                     onChange={(e) => setEditAppStatus(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 font-semibold text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
                   >
                     <option value="Submitted">Submitted</option>
                     <option value="Under Review">Under Review</option>
@@ -2607,7 +2812,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   <select
                     value={editAppVerifStatus}
                     onChange={(e) => setEditAppVerifStatus(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 font-semibold text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
                   >
                     <option value="Pending">Pending</option>
                     <option value="In Progress">In Progress</option>
@@ -2625,7 +2830,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                     max={100}
                     value={editAppVerifScore}
                     onChange={(e) => setEditAppVerifScore(Number(e.target.value))}
-                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none"
                   />
                 </div>
 
@@ -2634,7 +2839,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   <select
                     value={editAppRating}
                     onChange={(e) => setEditAppRating(Number(e.target.value))}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 font-semibold text-slate-900 focus:border-purple-600 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
                   >
                     <option value={0}>No Rating</option>
                     <option value={1}>1 Star</option>
@@ -2653,7 +2858,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   value={editAppNotes}
                   onChange={(e) => setEditAppNotes(e.target.value)}
                   placeholder="Internal administrator/recruiter notes..."
-                  className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none"
                 />
               </div>
 
@@ -2663,7 +2868,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   rows={3}
                   value={editAppCoverLetter}
                   onChange={(e) => setEditAppCoverLetter(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none"
                 />
               </div>
 
@@ -2678,7 +2883,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                 <button
                   type="submit"
                   disabled={editAppLoading}
-                  className="rounded-xl bg-purple-900 px-5 py-2 font-bold text-white hover:bg-purple-950 disabled:opacity-50"
+                  className="rounded-xl bg-blue-600 px-5 py-2 font-bold text-white hover:bg-blue-700 disabled:opacity-50"
                 >
                   {editAppLoading ? 'Saving...' : 'Save Application Changes'}
                 </button>
@@ -2692,12 +2897,12 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
       {editingDocument && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-purple-200 bg-purple-900 px-6 py-4 text-white">
+            <div className="flex items-center justify-between border-b border-blue-200 bg-blue-600 px-6 py-4 text-white">
               <div className="flex items-center gap-2">
-                <FileCheck className="h-5 w-5 text-purple-200" />
+                <FileCheck className="h-5 w-5 text-blue-200" />
                 <h3 className="font-bold">Edit Document Record in DB</h3>
               </div>
-              <button onClick={() => setEditingDocument(null)} className="text-purple-200 hover:text-white">✕</button>
+              <button onClick={() => setEditingDocument(null)} className="text-blue-200 hover:text-white">✕</button>
             </div>
 
             <form onSubmit={handleSaveEditDocument} className="p-6 space-y-4 text-xs">
@@ -2711,7 +2916,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                 <select
                   value={editDocType}
                   onChange={(e) => setEditDocType(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-2.5 font-semibold text-slate-900 focus:border-purple-600 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-2.5 font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
                 >
                   <option value="Resume">Resume / CV</option>
                   <option value="Degree Certificate">Degree Certificate</option>
@@ -2726,7 +2931,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                 <select
                   value={editDocStatus}
                   onChange={(e) => setEditDocStatus(e.target.value as any)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-2.5 font-semibold text-slate-900 focus:border-purple-600 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-2.5 font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
                 >
                   <option value="Verified">Verified (Accredited)</option>
                   <option value="Pending">Pending (Awaiting Audit)</option>
@@ -2742,7 +2947,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                   value={editDocComment}
                   onChange={(e) => setEditDocComment(e.target.value)}
                   placeholder="e.g. Verified official university stamp & transcripts..."
-                  className="mt-1 w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:border-purple-600 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:border-blue-600 focus:outline-none"
                 />
               </div>
 
@@ -2757,7 +2962,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
                 <button
                   type="submit"
                   disabled={editDocLoading}
-                  className="rounded-xl bg-purple-900 px-5 py-2 font-bold text-white hover:bg-purple-950 disabled:opacity-50"
+                  className="rounded-xl bg-blue-600 px-5 py-2 font-bold text-white hover:bg-blue-700 disabled:opacity-50"
                 >
                   {editDocLoading ? 'Saving...' : 'Save Document Changes'}
                 </button>
@@ -2773,7 +2978,7 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
           <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-slate-900 text-slate-100 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
               <div className="flex items-center gap-2">
-                <Code className="h-5 w-5 text-purple-400" />
+                <Code className="h-5 w-5 text-blue-400" />
                 <h3 className="font-bold text-sm">{rawRecordModal.title}</h3>
               </div>
               <button onClick={() => setRawRecordModal(null)} className="text-slate-400 hover:text-white">✕</button>
@@ -2897,6 +3102,6 @@ export const SystemAdminDashboard: React.FC<SystemAdminDashboardProps> = ({
           onClose={() => setPreviewExamVacancy(null)}
         />
       )}
-    </div>
+    </WorkspaceShell>
   );
 };

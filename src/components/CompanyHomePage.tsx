@@ -7,7 +7,7 @@ interface CompanyHomePageProps {
 
 export const CompanyHomePage: React.FC<CompanyHomePageProps> = ({ onExploreVacancies }) => {
   return (
-    <div className="mx-auto max-w-5xl space-y-20 py-8 sm:py-14">
+    <div className="mx-auto max-w-5xl space-y-16 py-8 sm:py-14">
       {/* Editorial Hero */}
       <section className="max-w-3xl space-y-6">
         <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] font-extrabold tracking-tight text-slate-900 leading-[1.1] text-balance">
@@ -21,7 +21,7 @@ export const CompanyHomePage: React.FC<CompanyHomePageProps> = ({ onExploreVacan
           <div className="pt-2">
             <button
               onClick={onExploreVacancies}
-              className="inline-flex items-center gap-2 rounded-lg bg-emerald-800 px-6 py-3 text-sm font-semibold text-white hover:bg-emerald-900 transition"
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 transition"
             >
               <span>Browse Open Positions</span>
               <ArrowRight className="h-4 w-4" />
@@ -30,25 +30,25 @@ export const CompanyHomePage: React.FC<CompanyHomePageProps> = ({ onExploreVacan
         )}
       </section>
 
-      {/* Mission & Vision — Clean Hairline Columns */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-10 border-t border-slate-200 pt-12">
-        <div className="space-y-3">
-          <h2 className="text-sm font-semibold text-emerald-800">Our Mission</h2>
+      {/* Mission & Vision */}
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="surface-card rounded-2xl p-6 space-y-2.5">
+          <h2 className="text-sm font-semibold text-blue-600">Our Mission</h2>
           <p className="text-base text-slate-700 leading-relaxed">
             To modernize hiring through objective evaluation, verified credential review, and fair access to career opportunities for every candidate.
           </p>
         </div>
 
-        <div className="space-y-3">
-          <h2 className="text-sm font-semibold text-emerald-800">Our Vision</h2>
+        <div className="surface-card rounded-2xl p-6 space-y-2.5">
+          <h2 className="text-sm font-semibold text-blue-600">Our Vision</h2>
           <p className="text-base text-slate-700 leading-relaxed">
             To serve as a trusted recruitment standard that helps organizations identify high-caliber talent while giving applicants a straightforward, respectful process.
           </p>
         </div>
       </section>
 
-      {/* Core Principles — Numbered Editorial Columns */}
-      <section className="border-t border-slate-200 pt-12 space-y-8">
+      {/* Core Principles */}
+      <section className="surface-card rounded-2xl p-7 sm:p-8 space-y-8">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-slate-900">
             How We Work
@@ -58,9 +58,9 @@ export const CompanyHomePage: React.FC<CompanyHomePageProps> = ({ onExploreVacan
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
-          <div className="space-y-2.5">
-            <span className="font-mono text-xs font-semibold text-emerald-800 tabular-nums">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="space-y-2">
+            <span className="font-mono text-xs font-semibold text-blue-600 tabular-nums">
               01
             </span>
             <h3 className="text-base font-bold text-slate-900">
@@ -71,8 +71,8 @@ export const CompanyHomePage: React.FC<CompanyHomePageProps> = ({ onExploreVacan
             </p>
           </div>
 
-          <div className="space-y-2.5">
-            <span className="font-mono text-xs font-semibold text-emerald-800 tabular-nums">
+          <div className="space-y-2">
+            <span className="font-mono text-xs font-semibold text-blue-600 tabular-nums">
               02
             </span>
             <h3 className="text-base font-bold text-slate-900">
@@ -83,8 +83,8 @@ export const CompanyHomePage: React.FC<CompanyHomePageProps> = ({ onExploreVacan
             </p>
           </div>
 
-          <div className="space-y-2.5">
-            <span className="font-mono text-xs font-semibold text-emerald-800 tabular-nums">
+          <div className="space-y-2">
+            <span className="font-mono text-xs font-semibold text-blue-600 tabular-nums">
               03
             </span>
             <h3 className="text-base font-bold text-slate-900">
@@ -99,4 +99,3 @@ export const CompanyHomePage: React.FC<CompanyHomePageProps> = ({ onExploreVacan
     </div>
   );
 };
-

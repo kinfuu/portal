@@ -1,5 +1,15 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Application, Vacancy, ExamQuestion, ExamAnswerSubmission, ExamResult, VacancyExamConfig } from '../types';
+import {
+  Application,
+  Vacancy,
+  ExamQuestion,
+  ExamAnswerSubmission,
+  ExamResult,
+  VacancyExamConfig,
+  ExamIntegritySummary,
+  ExamIntegrityViolation,
+  ExamIntegrityViolationType
+} from '../types';
 import { api } from '../api';
 import {
   Clock,
@@ -15,9 +25,13 @@ import {
   Flag,
   RotateCcw,
   ShieldAlert,
+  ShieldCheck,
   LogOut,
   FileCheck2,
-  BookmarkCheck
+  BookmarkCheck,
+  Camera,
+  CameraOff,
+  Maximize2
 } from 'lucide-react';
 
 interface OnlineExamModalProps {
@@ -38,7 +52,33 @@ interface StoredExamSession {
   submissions: ExamAnswerSubmission[];
   flaggedIds: string[];
   tabSwitchCount: number;
+  windowBlurCount?: number;
+  fullscreenExitCount?: number;
+  copyPasteAttempts?: number;
+  blockedShortcutAttempts?: number;
+  cameraAlertCount?: number;
+  violations?: ExamIntegrityViolation[];
 }
+
+const MAX_INTEGRITY_WARNINGS = 3;
+
+// Deterministic per-application shuffle so each candidate sees a unique question order
+const shuffleQuestionsForCandidate = (qs: ExamQuestion[], seedStr: string): ExamQuestion[] => {
+  const arr = [...qs];
+  let seed = 0;
+  for (let i = 0; i < seedStr.length; i++) {
+    seed = (seed * 31 + seedStr.charCodeAt(i)) >>> 0;
+  }
+  const nextRand = () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+};
 
 const getSessionKey = (appId: string) => `talentflow_exam_session_${appId}`;
 
@@ -58,6 +98,12 @@ const readStoredSession = (appId: string): StoredExamSession | null => {
         submissions: parsed.submissions,
         flaggedIds: Array.isArray(parsed.flaggedIds) ? parsed.flaggedIds : [],
         tabSwitchCount: Number(parsed.tabSwitchCount) || 0,
+        windowBlurCount: Number(parsed.windowBlurCount) || 0,
+        fullscreenExitCount: Number(parsed.fullscreenExitCount) || 0,
+        copyPasteAttempts: Number(parsed.copyPasteAttempts) || 0,
+        blockedShortcutAttempts: Number(parsed.blockedShortcutAttempts) || 0,
+        cameraAlertCount: Number(parsed.cameraAlertCount) || 0,
+        violations: Array.isArray(parsed.violations) ? parsed.violations : [],
       };
     }
     return null;
@@ -114,17 +160,67 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showInstructions, setShowInstructions] = useState(true);
   const [tabSwitchCount, setTabSwitchCount] = useState(0);
+  const [windowBlurCount, setWindowBlurCount] = useState(0);
+  const [fullscreenExitCount, setFullscreenExitCount] = useState(0);
+  const [copyPasteAttempts, setCopyPasteAttempts] = useState(0);
+  const [blockedShortcutAttempts, setBlockedShortcutAttempts] = useState(0);
+  const [cameraAlertCount, setCameraAlertCount] = useState(0);
+  const [violations, setViolations] = useState<ExamIntegrityViolation[]>([]);
+  const [integrityWarningText, setIntegrityWarningText] = useState<string | null>(null);
   const [showTabWarning, setShowTabWarning] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
 
-  // Refs for drift-free timer, safe auto-submit, and latest values
+  // Anti-cheat gate, focus blur, fullscreen & local webcam monitor state
+  const [showSecurityGate, setShowSecurityGate] = useState(false);
+  const [rulesAccepted, setRulesAccepted] = useState(false);
+  const [cameraEnabled, setCameraEnabled] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraStarting, setCameraStarting] = useState(false);
+  const [isWindowFocused, setIsWindowFocused] = useState(true);
+  const [screenFlashShield, setScreenFlashShield] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [watermarkTick, setWatermarkTick] = useState(0);
+  const [autoSubmittedForIntegrity, setAutoSubmittedForIntegrity] = useState(false);
+
+  // Refs for drift-free timer, safe auto-submit, webcam, and latest values
   const attemptLoggedRef = useRef<string | null>(null);
   const endTimeMsRef = useRef<number | null>(null);
   const startedAtMsRef = useRef<number | null>(null);
   const submissionsRef = useRef<ExamAnswerSubmission[]>([]);
   const tabSwitchCountRef = useRef<number>(0);
+  const windowBlurCountRef = useRef<number>(0);
+  const fullscreenExitCountRef = useRef<number>(0);
+  const copyPasteAttemptsRef = useRef<number>(0);
+  const blockedShortcutAttemptsRef = useRef<number>(0);
+  const cameraAlertCountRef = useRef<number>(0);
+  const cameraEnabledRef = useRef<boolean>(false);
+  const violationsRef = useRef<ExamIntegrityViolation[]>([]);
+  const lastFocusViolationAtRef = useRef<number>(0);
+  const darkFrameStreakRef = useRef<number>(0);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
   const autoSubmittedRef = useRef<boolean>(false);
+  const autoSubmittedForIntegrityRef = useRef<boolean>(false);
   const examResultRef = useRef<ExamResult | null>(null);
+  const examStartedRef = useRef<boolean>(false);
+  const pendingDurationMsRef = useRef<number>(25 * 60 * 1000);
+  const pendingQuestionsRef = useRef<ExamQuestion[]>([]);
+
+  const stopCameraStream = useCallback(() => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
+      mediaStreamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+  }, []);
 
   useEffect(() => {
     submissionsRef.current = submissions;
@@ -135,18 +231,99 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
   }, [tabSwitchCount]);
 
   useEffect(() => {
+    windowBlurCountRef.current = windowBlurCount;
+  }, [windowBlurCount]);
+
+  useEffect(() => {
+    fullscreenExitCountRef.current = fullscreenExitCount;
+  }, [fullscreenExitCount]);
+
+  useEffect(() => {
+    copyPasteAttemptsRef.current = copyPasteAttempts;
+  }, [copyPasteAttempts]);
+
+  useEffect(() => {
+    blockedShortcutAttemptsRef.current = blockedShortcutAttempts;
+  }, [blockedShortcutAttempts]);
+
+  useEffect(() => {
+    cameraAlertCountRef.current = cameraAlertCount;
+  }, [cameraAlertCount]);
+
+  useEffect(() => {
+    cameraEnabledRef.current = cameraEnabled;
+  }, [cameraEnabled]);
+
+  useEffect(() => {
+    violationsRef.current = violations;
+  }, [violations]);
+
+  useEffect(() => {
     examResultRef.current = examResult;
   }, [examResult]);
 
+  useEffect(() => {
+    examStartedRef.current = examStarted;
+  }, [examStarted]);
+
+  useEffect(() => {
+    return () => {
+      stopCameraStream();
+    };
+  }, [stopCameraStream]);
+
+  const buildIntegritySummary = useCallback(
+    (elapsedSeconds?: number, forcedAutoIntegrity = false): ExamIntegritySummary => {
+      const tab = tabSwitchCountRef.current;
+      const blur = windowBlurCountRef.current;
+      const fs = fullscreenExitCountRef.current;
+      const cp = copyPasteAttemptsRef.current;
+      const sc = blockedShortcutAttemptsRef.current;
+      const camAlerts = cameraAlertCountRef.current;
+      const total = tab + blur + fs + cp + sc + camAlerts;
+      const serious = tab + blur + fs + camAlerts;
+      const autoFlag = forcedAutoIntegrity || autoSubmittedForIntegrityRef.current;
+      const status: ExamIntegritySummary['status'] =
+        autoFlag || serious >= MAX_INTEGRITY_WARNINGS ? 'Flagged' : total > 0 ? 'Warning' : 'Clean';
+      return {
+        tabSwitchCount: tab,
+        windowBlurCount: blur,
+        fullscreenExitCount: fs,
+        copyPasteAttempts: cp,
+        blockedShortcutAttempts: sc,
+        cameraEnabled: cameraEnabledRef.current,
+        cameraAlertCount: camAlerts,
+        totalViolations: total,
+        autoSubmittedForIntegrity: autoFlag,
+        status,
+        violations: violationsRef.current.slice(-50),
+        timeSpentSeconds: elapsedSeconds ?? null,
+      };
+    },
+    []
+  );
+
   const handleSubmitFinalExam = useCallback(
-    async (isAutoSubmit = false) => {
+    async (isAutoSubmit = false, forcedIntegrityAuto = false) => {
       if (autoSubmittedRef.current && isAutoSubmit) return;
       if (isAutoSubmit) autoSubmittedRef.current = true;
+      if (forcedIntegrityAuto) {
+        autoSubmittedForIntegrityRef.current = true;
+        setAutoSubmittedForIntegrity(true);
+      }
 
       setIsSubmitting(true);
       setSubmitError(null);
       setShowConfirmSubmit(false);
       setShowConfirmExit(false);
+      stopCameraStream();
+      try {
+        if (document.fullscreenElement) {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      } catch {
+        // ignore
+      }
 
       const elapsedSeconds = startedAtMsRef.current
         ? Math.max(0, Math.round((Date.now() - startedAtMsRef.current) / 1000))
@@ -221,6 +398,7 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
       }
 
       try {
+        const integritySummary = buildIntegritySummary(elapsedSeconds, forcedIntegrityAuto);
         const result = await api.submitExam(
           application.id,
           submissionsRef.current,
@@ -228,6 +406,7 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
           {
             tabSwitchCount: tabSwitchCountRef.current,
             timeSpentSeconds: elapsedSeconds,
+            integritySummary,
           }
         );
         clearStoredSession(application.id);
@@ -259,8 +438,159 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
         setIsSubmitting(false);
       }
     },
-    [application.id, application.applicantName, onExamSubmitted, previewMode, previewPassingScore, previewHideScore, questions, examConfig, vacancy.title, vacancy.examPassingScore]
+    [
+      application.id,
+      application.applicantId,
+      application.applicantName,
+      onExamSubmitted,
+      previewMode,
+      previewPassingScore,
+      previewHideScore,
+      questions,
+      examConfig,
+      vacancy.id,
+      vacancy.title,
+      vacancy.department,
+      vacancy.examPassingScore,
+      buildIntegritySummary,
+      stopCameraStream,
+    ]
   );
+
+  const recordViolation = useCallback(
+    (type: ExamIntegrityViolationType, detail: string, countsAsStrike: boolean) => {
+      if (previewMode || !examStartedRef.current || examResultRef.current || autoSubmittedRef.current) return;
+
+      const entry: ExamIntegrityViolation = {
+        type,
+        timestamp: new Date().toISOString(),
+        detail,
+      };
+      violationsRef.current = [...violationsRef.current.slice(-49), entry];
+      setViolations(violationsRef.current);
+
+      if (type === 'tab_switch') {
+        tabSwitchCountRef.current += 1;
+        setTabSwitchCount(tabSwitchCountRef.current);
+      } else if (type === 'window_blur') {
+        windowBlurCountRef.current += 1;
+        setWindowBlurCount(windowBlurCountRef.current);
+      } else if (type === 'fullscreen_exit') {
+        fullscreenExitCountRef.current += 1;
+        setFullscreenExitCount(fullscreenExitCountRef.current);
+      } else if (type === 'copy_paste') {
+        copyPasteAttemptsRef.current += 1;
+        setCopyPasteAttempts(copyPasteAttemptsRef.current);
+      } else if (type === 'shortcut_blocked') {
+        blockedShortcutAttemptsRef.current += 1;
+        setBlockedShortcutAttempts(blockedShortcutAttemptsRef.current);
+      } else if (type === 'camera_lost' || type === 'camera_blocked') {
+        cameraAlertCountRef.current += 1;
+        setCameraAlertCount(cameraAlertCountRef.current);
+      }
+
+      setIntegrityWarningText(detail);
+      setShowTabWarning(true);
+
+      if (countsAsStrike) {
+        const strikes =
+          tabSwitchCountRef.current +
+          windowBlurCountRef.current +
+          fullscreenExitCountRef.current +
+          cameraAlertCountRef.current;
+        if (strikes >= MAX_INTEGRITY_WARNINGS) {
+          handleSubmitFinalExam(true, true);
+        }
+      }
+    },
+    [previewMode, handleSubmitFinalExam]
+  );
+
+  const beginRealExamSession = useCallback(
+    (enableCam: boolean) => {
+      const qs = pendingQuestionsRef.current;
+      const durationMs = pendingDurationMsRef.current;
+      const startedAtMs = Date.now();
+      const endTimeMs = startedAtMs + durationMs;
+      const initialSubs = qs.map((q) => ({ questionId: q.id }));
+
+      writeStoredSession(application.id, {
+        endTimeMs,
+        startedAtMs,
+        submissions: initialSubs,
+        flaggedIds: [],
+        tabSwitchCount: 0,
+        windowBlurCount: 0,
+        fullscreenExitCount: 0,
+        copyPasteAttempts: 0,
+        blockedShortcutAttempts: 0,
+        cameraAlertCount: 0,
+        violations: [],
+      });
+
+      endTimeMsRef.current = endTimeMs;
+      startedAtMsRef.current = startedAtMs;
+      setSubmissions(initialSubs);
+      submissionsRef.current = initialSubs;
+      setFlaggedIds([]);
+      setTabSwitchCount(0);
+      setWindowBlurCount(0);
+      setFullscreenExitCount(0);
+      setCopyPasteAttempts(0);
+      setBlockedShortcutAttempts(0);
+      setCameraAlertCount(0);
+      setViolations([]);
+      setCameraEnabled(enableCam);
+      cameraEnabledRef.current = enableCam;
+      setTimeLeft(Math.max(0, Math.ceil((endTimeMs - Date.now()) / 1000)));
+      setShowSecurityGate(false);
+      setExamStarted(true);
+      examStartedRef.current = true;
+
+      try {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } catch {
+        // Ignore if fullscreen is blocked by browser or iframe policy
+      }
+
+      if (attemptLoggedRef.current !== application.id) {
+        attemptLoggedRef.current = application.id;
+        api.startExamAttempt(application.id).catch((err) => {
+          console.warn('Exam attempt start audit log warning:', err);
+        });
+      }
+    },
+    [application.id]
+  );
+
+  const handleStartWithCamera = async () => {
+    setCameraError(null);
+    setCameraStarting(true);
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setCameraError('Camera is not supported on this browser or device. You can start without camera monitoring.');
+        return;
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: 'user' },
+        audio: false,
+      });
+      mediaStreamRef.current = stream;
+      beginRealExamSession(true);
+    } catch {
+      setCameraError('Camera permission was denied or no webcam was found. Please allow camera access or continue without camera.');
+    } finally {
+      setCameraStarting(false);
+    }
+  };
+
+  const handleEnterFullscreen = () => {
+    try {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } catch {
+      // ignore
+    }
+  };
 
   // Initialize: fetch existing result if Completed, otherwise load uploaded questions and restore any active draft
   useEffect(() => {
@@ -298,61 +628,61 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
         }
         if (!active) return;
         setExamConfig(cfg);
-        const qs = cfg.questions || [];
+        const rawQs = cfg.questions || [];
+        const qs = previewMode ? rawQs : shuffleQuestionsForCandidate(rawQs, String(application.id));
         setQuestions(qs);
+        pendingQuestionsRef.current = qs;
 
         if (cfg.available && qs.length > 0) {
           const durationMs = (cfg.durationMinutes || vacancy.examDurationMinutes || 25) * 60 * 1000;
-          const saved = previewMode ? null : readStoredSession(application.id);
+          pendingDurationMsRef.current = durationMs;
 
-          let initialSubs: ExamAnswerSubmission[];
-          let initialFlags: string[] = [];
-          let initialTabs = 0;
-          let endTimeMs: number;
-          let startedAtMs: number;
-
-          if (saved && saved.endTimeMs > Date.now() - 10 * 60 * 1000) {
-            // Merge saved answers against current question IDs
-            const savedMap = new Map(saved.submissions.map((s) => [s.questionId, s]));
-            initialSubs = qs.map((q) => savedMap.get(q.id) || { questionId: q.id });
-            initialFlags = saved.flaggedIds.filter((id) => qs.some((q) => q.id === id));
-            initialTabs = saved.tabSwitchCount || 0;
-            endTimeMs = saved.endTimeMs;
-            startedAtMs = saved.startedAtMs;
-            setDraftSavedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+          if (previewMode) {
+            const startedAtMs = Date.now();
+            const endTimeMs = startedAtMs + durationMs;
+            const initialSubs = qs.map((q) => ({ questionId: q.id }));
+            endTimeMsRef.current = endTimeMs;
+            startedAtMsRef.current = startedAtMs;
+            setSubmissions(initialSubs);
+            submissionsRef.current = initialSubs;
+            setFlaggedIds([]);
+            setTimeLeft(Math.max(0, Math.ceil((endTimeMs - Date.now()) / 1000)));
+            setExamStarted(true);
+            examStartedRef.current = true;
           } else {
-            startedAtMs = Date.now();
-            endTimeMs = startedAtMs + durationMs;
-            initialSubs = qs.map((q) => ({ questionId: q.id }));
-            if (!previewMode) {
-              writeStoredSession(application.id, {
-                endTimeMs,
-                startedAtMs,
-                submissions: initialSubs,
-                flaggedIds: [],
-                tabSwitchCount: 0,
-              });
+            const saved = readStoredSession(application.id);
+            if (saved && saved.endTimeMs > Date.now() - 10 * 60 * 1000) {
+              // Resume active session immediately
+              const savedMap = new Map(saved.submissions.map((s) => [s.questionId, s]));
+              const initialSubs = qs.map((q) => savedMap.get(q.id) || { questionId: q.id });
+              const initialFlags = saved.flaggedIds.filter((id) => qs.some((q) => q.id === id));
+              endTimeMsRef.current = saved.endTimeMs;
+              startedAtMsRef.current = saved.startedAtMs;
+              setSubmissions(initialSubs);
+              submissionsRef.current = initialSubs;
+              setFlaggedIds(initialFlags);
+              setTabSwitchCount(saved.tabSwitchCount || 0);
+              tabSwitchCountRef.current = saved.tabSwitchCount || 0;
+              setWindowBlurCount(saved.windowBlurCount || 0);
+              windowBlurCountRef.current = saved.windowBlurCount || 0;
+              setFullscreenExitCount(saved.fullscreenExitCount || 0);
+              fullscreenExitCountRef.current = saved.fullscreenExitCount || 0;
+              setCopyPasteAttempts(saved.copyPasteAttempts || 0);
+              copyPasteAttemptsRef.current = saved.copyPasteAttempts || 0;
+              setBlockedShortcutAttempts(saved.blockedShortcutAttempts || 0);
+              blockedShortcutAttemptsRef.current = saved.blockedShortcutAttempts || 0;
+              setCameraAlertCount(saved.cameraAlertCount || 0);
+              cameraAlertCountRef.current = saved.cameraAlertCount || 0;
+              setViolations(saved.violations || []);
+              violationsRef.current = saved.violations || [];
+              setDraftSavedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+              setTimeLeft(Math.max(0, Math.ceil((saved.endTimeMs - Date.now()) / 1000)));
+              setExamStarted(true);
+              examStartedRef.current = true;
+            } else {
+              // Fresh real exam: show security & integrity gate before starting clock
+              setShowSecurityGate(true);
             }
-          }
-
-          endTimeMsRef.current = endTimeMs;
-          startedAtMsRef.current = startedAtMs;
-          setSubmissions(initialSubs);
-          submissionsRef.current = initialSubs;
-          setFlaggedIds(initialFlags);
-          setTabSwitchCount(initialTabs);
-          tabSwitchCountRef.current = initialTabs;
-
-          const remainingSec = Math.max(0, Math.ceil((endTimeMs - Date.now()) / 1000));
-          setTimeLeft(remainingSec);
-          setExamStarted(true);
-
-          // Log attempt start once per fresh real session
-          if (!previewMode && !saved && attemptLoggedRef.current !== application.id) {
-            attemptLoggedRef.current = application.id;
-            api.startExamAttempt(application.id).catch((err) => {
-              console.warn('Exam attempt start audit log warning:', err);
-            });
           }
         }
       } catch (err: any) {
@@ -370,7 +700,79 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
     };
   }, [application.id, application.examStatus, vacancy.id, vacancy.title, vacancy.department, vacancy.hideExamScore, vacancy.examDurationMinutes, vacancy.examPassingScore, previewMode, previewQuestions, previewDurationMinutes, previewPassingScore, previewHideScore]);
 
-  // Persist draft answers, flags, and tab switch count automatically
+  // Attach active webcam stream to video element and monitor camera disconnection / lens obstruction
+  useEffect(() => {
+    if (!examStarted || !cameraEnabled || examResult !== null) return;
+    const stream = mediaStreamRef.current;
+    if (!stream) return;
+
+    if (videoRef.current && videoRef.current.srcObject !== stream) {
+      videoRef.current.srcObject = stream;
+      videoRef.current.play().catch(() => {});
+    }
+
+    const videoTrack = stream.getVideoTracks()[0];
+    const handleTrackEnded = () => {
+      recordViolation(
+        'camera_lost',
+        'Webcam was disconnected or stopped during the exam.',
+        true
+      );
+      setCameraEnabled(false);
+      cameraEnabledRef.current = false;
+    };
+    videoTrack?.addEventListener('ended', handleTrackEnded);
+    videoTrack?.addEventListener('mute', handleTrackEnded);
+
+    // Local in-browser lens obstruction / covered-camera check (no frames leave the browser)
+    const canvas = document.createElement('canvas');
+    canvas.width = 48;
+    canvas.height = 36;
+    const ctx = canvas.getContext('2d');
+    const checkTimer = setInterval(() => {
+      if (!videoRef.current || !ctx || examResultRef.current || autoSubmittedRef.current) return;
+      if (videoRef.current.readyState < 2) return;
+      try {
+        ctx.drawImage(videoRef.current, 0, 0, 48, 36);
+        const data = ctx.getImageData(0, 0, 48, 36).data;
+        let sum = 0;
+        const pixels = data.length / 4;
+        for (let i = 0; i < data.length; i += 4) {
+          sum += (data[i] + data[i + 1] + data[i + 2]) / 3;
+        }
+        const avgBrightness = sum / pixels;
+        if (avgBrightness < 12) {
+          darkFrameStreakRef.current += 1;
+          if (darkFrameStreakRef.current === 2) {
+            recordViolation(
+              'camera_blocked',
+              'Webcam appears covered or too dark. Please uncover your camera.',
+              true
+            );
+          }
+        } else {
+          darkFrameStreakRef.current = 0;
+        }
+      } catch {
+        // ignore canvas errors
+      }
+    }, 4000);
+
+    return () => {
+      videoTrack?.removeEventListener('ended', handleTrackEnded);
+      videoTrack?.removeEventListener('mute', handleTrackEnded);
+      clearInterval(checkTimer);
+    };
+  }, [examStarted, cameraEnabled, examResult, recordViolation]);
+
+  // Subtle moving watermark refresh every 15 seconds (deters phone camera leaks)
+  useEffect(() => {
+    if (previewMode || !examStarted || examResult !== null) return;
+    const wmTimer = setInterval(() => setWatermarkTick((t) => t + 1), 15000);
+    return () => clearInterval(wmTimer);
+  }, [previewMode, examStarted, examResult]);
+
+  // Persist draft answers, flags, and integrity counters automatically
   useEffect(() => {
     if (previewMode || !examStarted || examResult !== null || !endTimeMsRef.current || !startedAtMsRef.current) return;
     writeStoredSession(application.id, {
@@ -379,9 +781,29 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
       submissions,
       flaggedIds,
       tabSwitchCount,
+      windowBlurCount,
+      fullscreenExitCount,
+      copyPasteAttempts,
+      blockedShortcutAttempts,
+      cameraAlertCount,
+      violations,
     });
     setDraftSavedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-  }, [submissions, flaggedIds, tabSwitchCount, examStarted, examResult, application.id, previewMode]);
+  }, [
+    submissions,
+    flaggedIds,
+    tabSwitchCount,
+    windowBlurCount,
+    fullscreenExitCount,
+    copyPasteAttempts,
+    blockedShortcutAttempts,
+    cameraAlertCount,
+    violations,
+    examStarted,
+    examResult,
+    application.id,
+    previewMode,
+  ]);
 
   // Drift-free monotonic countdown timer (NEVER restarts on typing or option click)
   useEffect(() => {
@@ -401,20 +823,135 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
     return () => clearInterval(timer);
   }, [examStarted, examResult, handleSubmitFinalExam]);
 
-  // Integrity monitor: detect tab/window switching during active exam
+  // Anti-cheat integrity monitor: tab switching, window blur, fullscreen exit, copy/paste, print/devtools shortcuts
   useEffect(() => {
     if (previewMode || !examStarted || examResult !== null) return;
 
+    const recordFocusLoss = (type: 'tab_switch' | 'window_blur', detail: string) => {
+      const now = Date.now();
+      // Debounce paired visibilitychange + blur events within 2.5s
+      if (now - lastFocusViolationAtRef.current < 2500) return;
+      lastFocusViolationAtRef.current = now;
+      recordViolation(type, detail, true);
+    };
+
     const handleVisibilityChange = () => {
       if (document.hidden && !examResultRef.current) {
-        setTabSwitchCount((prev) => prev + 1);
-        setShowTabWarning(true);
+        setIsWindowFocused(false);
+        recordFocusLoss(
+          'tab_switch',
+          'Tab switch detected. Leaving the exam to check another tab or app (such as AI tools) is not allowed.'
+        );
+      } else {
+        setIsWindowFocused(true);
       }
     };
 
+    const handleWindowBlur = () => {
+      if (!examResultRef.current) {
+        setIsWindowFocused(false);
+        recordFocusLoss(
+          'window_blur',
+          'Exam window lost focus. Please stay inside the exam window until you submit.'
+        );
+      }
+    };
+
+    const handleWindowFocus = () => {
+      setIsWindowFocused(true);
+    };
+
+    const handleFullscreenChange = () => {
+      const fsActive = Boolean(document.fullscreenElement);
+      setIsFullscreen(fsActive);
+      if (!fsActive && !examResultRef.current && !autoSubmittedRef.current && !showConfirmSubmit && !showConfirmExit) {
+        recordViolation(
+          'fullscreen_exit',
+          'Fullscreen mode was exited during the exam. Please return to fullscreen.',
+          true
+        );
+      }
+    };
+
+    const handleContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+      recordViolation('copy_paste', 'Right-click menu is disabled during the exam.', false);
+    };
+
+    const handleClipboardBlock = (e: ClipboardEvent) => {
+      e.preventDefault();
+      recordViolation(
+        'copy_paste',
+        `${e.type === 'paste' ? 'Pasting' : e.type === 'cut' ? 'Cutting' : 'Copying'} content is disabled during the exam.`,
+        false
+      );
+    };
+
+    const handleDragStart = (e: DragEvent) => {
+      e.preventDefault();
+    };
+
+    const handleKeyShield = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      const ctrlOrMeta = e.ctrlKey || e.metaKey;
+
+      if (e.key === 'PrintScreen') {
+        e.preventDefault();
+        setScreenFlashShield(true);
+        setTimeout(() => setScreenFlashShield(false), 1800);
+        recordViolation('shortcut_blocked', 'Screenshot key (PrintScreen) is blocked during the exam.', false);
+        return;
+      }
+
+      if (
+        e.key === 'F12' ||
+        (ctrlOrMeta && e.shiftKey && ['i', 'j', 'c', 's'].includes(key)) ||
+        (ctrlOrMeta && ['p', 's', 'u'].includes(key))
+      ) {
+        e.preventDefault();
+        recordViolation('shortcut_blocked', 'Restricted browser shortcut blocked during the exam.', false);
+        return;
+      }
+
+      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      const isTextField = tag === 'textarea' || tag === 'input';
+
+      if (ctrlOrMeta && ['c', 'x', 'v'].includes(key)) {
+        e.preventDefault();
+        recordViolation('copy_paste', 'Copy/Cut/Paste shortcuts are disabled during the exam.', false);
+        return;
+      }
+
+      if (ctrlOrMeta && key === 'a' && !isTextField) {
+        e.preventDefault();
+      }
+    };
+
+    setIsFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [examStarted, examResult, previewMode]);
+    window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('focus', handleWindowFocus);
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('contextmenu', handleContextMenu);
+    document.addEventListener('copy', handleClipboardBlock);
+    document.addEventListener('cut', handleClipboardBlock);
+    document.addEventListener('paste', handleClipboardBlock);
+    document.addEventListener('dragstart', handleDragStart);
+    window.addEventListener('keydown', handleKeyShield, true);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('focus', handleWindowFocus);
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('contextmenu', handleContextMenu);
+      document.removeEventListener('copy', handleClipboardBlock);
+      document.removeEventListener('cut', handleClipboardBlock);
+      document.removeEventListener('paste', handleClipboardBlock);
+      document.removeEventListener('dragstart', handleDragStart);
+      window.removeEventListener('keydown', handleKeyShield, true);
+    };
+  }, [examStarted, examResult, previewMode, recordViolation, showConfirmSubmit, showConfirmExit]);
 
   // Keyboard shortcuts when not focused inside a textarea/input
   useEffect(() => {
@@ -525,7 +1062,7 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4 backdrop-blur-xs">
         <div className="rounded-2xl bg-white px-7 py-6 shadow-2xl flex items-center gap-3.5">
-          <div className="h-6 w-6 animate-spin rounded-full border-2 border-emerald-700 border-t-transparent" />
+          <div className="h-6 w-6 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
           <div>
             <div className="text-sm font-bold text-slate-900">Loading Written Examination...</div>
             <div className="text-xs text-slate-500">Preparing questions and verifying session status</div>
@@ -560,6 +1097,92 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
             >
               Return to Applicant Portal
             </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 1c. Pre-Exam Security & Integrity Gate (real candidate exams only)
+  if (showSecurityGate && !examStarted && !examResult && !previewMode) {
+    const durationMins = examConfig?.durationMinutes || vacancy.examDurationMinutes || 25;
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/75 p-4 backdrop-blur-xs">
+        <div className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="flex items-center justify-between bg-slate-900 px-6 py-4 text-white">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <ShieldCheck className="h-5 w-5 text-emerald-400 shrink-0" />
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold truncate">Exam Security & Integrity Check</h2>
+                <p className="text-[11px] text-slate-300 truncate">{vacancy.title}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                stopCameraStream();
+                onClose();
+              }}
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="p-6 space-y-4 text-xs text-slate-700">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-700">
+              <span>{questions.length} Questions · {totalPoints} Points</span>
+              <span>{durationMins} Minutes · Pass Mark {passingScore}%</span>
+            </div>
+
+            <div className="space-y-2">
+              <p className="font-bold text-slate-900">Active Anti-Cheat Protections</p>
+              <ul className="space-y-1.5 text-slate-600 list-disc pl-4 leading-relaxed">
+                <li>Fullscreen mode is enforced and <strong>tab/window switches</strong> are logged (auto-submits after <strong>{MAX_INTEGRITY_WARNINGS}</strong> warnings).</li>
+                <li><strong>Copy, paste, right-click, printing,</strong> and screenshot shortcuts are blocked to prevent external AI lookups.</li>
+                <li>Your name, email, and live timestamp appear as a <strong>watermark</strong> across each question to discourage phone camera photos.</li>
+                <li>Optional local <strong>webcam monitoring</strong> checks that your camera stays active and uncovered (no video is uploaded).</li>
+              </ul>
+            </div>
+
+            {cameraError && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[11px] font-medium text-amber-900">
+                {cameraError}
+              </div>
+            )}
+
+            <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 cursor-pointer hover:bg-slate-50 transition">
+              <input
+                type="checkbox"
+                checked={rulesAccepted}
+                onChange={(e) => setRulesAccepted(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-emerald-700 rounded"
+              />
+              <span className="text-[11px] text-slate-700 leading-relaxed">
+                I agree to complete this examination independently without using external websites, AI tools (such as ChatGPT), or another camera/device.
+              </span>
+            </label>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={!rulesAccepted || cameraStarting}
+                onClick={() => beginRealExamSession(false)}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 transition inline-flex items-center justify-center gap-1.5"
+              >
+                <CameraOff className="h-3.5 w-3.5" />
+                <span>Start Without Camera</span>
+              </button>
+              <button
+                type="button"
+                disabled={!rulesAccepted || cameraStarting}
+                onClick={handleStartWithCamera}
+                className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-40 transition inline-flex items-center justify-center gap-1.5 shadow-sm"
+              >
+                <Camera className="h-4 w-4" />
+                <span>{cameraStarting ? 'Starting Camera...' : 'Enable Camera & Start'}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -603,15 +1226,22 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
           <div className="flex-1 overflow-y-auto p-6 space-y-5">
             {/* Submission Confirmation */}
             <div className="text-center space-y-2">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-700 text-white shadow-sm">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-blue-600 text-white shadow-sm">
                 <Check className="h-6 w-6" />
               </div>
               <h3 className="text-lg font-bold text-slate-900">
-                Exam Submitted Successfully
+                {autoSubmittedForIntegrity
+                  ? 'Exam Auto-Submitted (Integrity Limit Reached)'
+                  : 'Exam Submitted Successfully'}
               </h3>
               <p className="text-xs text-slate-500">
                 {examResult.applicantName} · {new Date(examResult.submittedAt).toLocaleString()}
               </p>
+              {autoSubmittedForIntegrity && (
+                <p className="text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2 mt-2">
+                  Your exam reached the maximum number of integrity warnings ({MAX_INTEGRITY_WARNINGS}/{MAX_INTEGRITY_WARNINGS}) and was submitted automatically for review.
+                </p>
+              )}
             </div>
 
             {isScoreHidden ? (
@@ -700,22 +1330,62 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
       ? 'bg-amber-500/20 text-amber-200 border-amber-400'
       : 'bg-slate-800 text-emerald-300 border-slate-700';
 
+  const strikeCount = tabSwitchCount + windowBlurCount + fullscreenExitCount + cameraAlertCount;
+  const watermarkLabel = `${application.applicantName} · ${application.applicantEmail} · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  const showBlurShield = !previewMode && (!isWindowFocused || screenFlashShield) && !showConfirmSubmit && !showConfirmExit;
+
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-100">
+    <div className={`fixed inset-0 z-50 flex flex-col bg-slate-100 ${previewMode ? '' : 'select-none'}`}>
+      {/* Focus-loss / Screenshot Deterrent Overlay */}
+      {showBlurShield && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/90 p-6 backdrop-blur-md">
+          <div className="max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl space-y-3">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-rose-700">
+              <ShieldAlert className="h-6 w-6" />
+            </div>
+            <h3 className="text-base font-bold text-slate-900">
+              {screenFlashShield ? 'Screen Capture Blocked' : 'Exam Window Unfocused'}
+            </h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              {screenFlashShield
+                ? 'Screenshot shortcuts are restricted during this examination and this event has been logged.'
+                : 'Exam questions are hidden while this window is not active. Return to the exam window to continue.'}
+            </p>
+            <p className="text-[11px] font-bold text-rose-700 tabular-nums">
+              Warnings recorded: {strikeCount} / {MAX_INTEGRITY_WARNINGS}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Top Executive Exam Bar */}
       <header className="flex items-center justify-between gap-3 bg-slate-900 px-4 sm:px-6 py-3 text-white shadow-md shrink-0">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className={`rounded px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-white ${previewMode ? 'bg-purple-600' : 'bg-emerald-600'}`}>
-              {previewMode ? 'Exam Preview' : 'Online Exam'}
+            <span className={`rounded px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-white ${previewMode ? 'bg-blue-600' : 'bg-emerald-600'}`}>
+              {previewMode ? 'Exam Preview' : 'Protected Exam'}
             </span>
-            <span className="text-[11px] text-slate-300 font-medium hidden sm:inline">
+            {!previewMode && (
+              <span
+                className={`hidden sm:inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border tabular-nums ${
+                  strikeCount >= 2
+                    ? 'bg-rose-900/60 text-rose-200 border-rose-500'
+                    : strikeCount > 0
+                    ? 'bg-amber-900/60 text-amber-200 border-amber-500'
+                    : 'bg-slate-800 text-emerald-300 border-slate-700'
+                }`}
+              >
+                <ShieldCheck className="h-3 w-3" />
+                Warnings {strikeCount}/{MAX_INTEGRITY_WARNINGS}
+              </span>
+            )}
+            <span className="text-[11px] text-slate-300 font-medium hidden md:inline">
               {questions.length} Questions · {totalPoints} Points · Pass Mark {passingScore}%
             </span>
             {!previewMode && draftSavedAt && (
-              <span className="hidden md:inline-flex items-center gap-1 rounded bg-slate-800 px-2 py-0.5 text-[10px] text-emerald-300 border border-slate-700">
+              <span className="hidden xl:inline-flex items-center gap-1 rounded bg-slate-800 px-2 py-0.5 text-[10px] text-emerald-300 border border-slate-700">
                 <FileCheck2 className="h-3 w-3" />
-                Draft saved {draftSavedAt}
+                Saved {draftSavedAt}
               </span>
             )}
           </div>
@@ -725,7 +1395,19 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs sm:text-sm font-mono font-bold ${timerSeverity}`}>
+          {!previewMode && !isFullscreen && (
+            <button
+              type="button"
+              onClick={handleEnterFullscreen}
+              title="Return to Fullscreen Mode"
+              className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-amber-500/60 bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/30 transition"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              <span>Fullscreen</span>
+            </button>
+          )}
+
+          <div className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs sm:text-sm font-mono font-bold tabular-nums ${timerSeverity}`}>
             <Clock className="h-4 w-4 shrink-0" />
             <span>{formatTimer(timeLeft)}</span>
           </div>
@@ -764,21 +1446,42 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
         </div>
       )}
 
-      {/* Integrity Tab-Switch Warning Banner */}
+      {/* Integrity Warning Banner */}
       {showTabWarning && (
-        <div className="bg-amber-50 border-b border-amber-300 px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-xs text-amber-950 shrink-0">
+        <div
+          className={`border-b px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0 ${
+            strikeCount >= 2
+              ? 'bg-rose-50 border-rose-300 text-rose-950'
+              : 'bg-amber-50 border-amber-300 text-amber-950'
+          }`}
+        >
           <div className="flex items-center gap-2">
-            <ShieldAlert className="h-4 w-4 text-amber-600 shrink-0" />
+            <ShieldAlert className={`h-4 w-4 shrink-0 ${strikeCount >= 2 ? 'text-rose-600' : 'text-amber-600'}`} />
             <span>
-              <strong>Exam Integrity Notice:</strong> Leaving this exam window is recorded ({tabSwitchCount} {tabSwitchCount === 1 ? 'switch' : 'switches'} logged). Please remain on this screen until you submit.
+              <strong>Exam Integrity Notice:</strong>{' '}
+              {integrityWarningText || 'Leaving this exam window is recorded.'}{' '}
+              <span className="font-bold tabular-nums">
+                ({strikeCount}/{MAX_INTEGRITY_WARNINGS} warnings)
+              </span>
             </span>
           </div>
-          <button
-            onClick={() => setShowTabWarning(false)}
-            className="text-amber-800 hover:text-amber-950 font-bold shrink-0"
-          >
-            Dismiss
-          </button>
+          <div className="flex items-center gap-3 shrink-0">
+            {!previewMode && !isFullscreen && (
+              <button
+                type="button"
+                onClick={handleEnterFullscreen}
+                className="font-bold underline hover:opacity-80"
+              >
+                Return to Fullscreen
+              </button>
+            )}
+            <button
+              onClick={() => setShowTabWarning(false)}
+              className="font-bold hover:opacity-80"
+            >
+              Dismiss
+            </button>
+          </div>
         </div>
       )}
 
@@ -871,20 +1574,38 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
                 </div>
               </div>
 
-              {/* Question Body */}
-              <div className="p-5 sm:p-7 space-y-5">
-                {currentQ.scenarioContext && (
-                  <div className="rounded-xl border-l-4 border-emerald-700 bg-slate-50 px-4 py-3 text-xs text-slate-700 leading-relaxed">
-                    <span className="font-bold text-slate-900 uppercase tracking-wide text-[10px] block mb-1">
-                      Scenario / Context
-                    </span>
-                    {currentQ.scenarioContext}
+              {/* Question Body with Dynamic Anti-Leak Watermark Overlay */}
+              <div className="relative p-5 sm:p-7 space-y-5 overflow-hidden">
+                {!previewMode && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none select-none absolute inset-0 overflow-hidden z-10 flex flex-col justify-around"
+                    style={{ transform: `rotate(-18deg) translateY(${(watermarkTick % 3) * 8 - 8}px)` }}
+                  >
+                    {[0, 1, 2, 3].map((rowIdx) => (
+                      <div
+                        key={rowIdx}
+                        className="whitespace-nowrap text-[11px] font-mono font-semibold text-slate-900/[0.055] tracking-wider text-center"
+                      >
+                        {watermarkLabel} &nbsp;·&nbsp; {watermarkLabel} &nbsp;·&nbsp; {watermarkLabel}
+                      </div>
+                    ))}
                   </div>
                 )}
 
-                <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
-                  {currentQ.question}
-                </h2>
+                <div className="relative z-20 space-y-5">
+                  {currentQ.scenarioContext && (
+                    <div className="rounded-xl border-l-4 border-blue-600 bg-slate-50 px-4 py-3 text-xs text-slate-700 leading-relaxed">
+                      <span className="font-bold text-slate-900 uppercase tracking-wide text-[10px] block mb-1">
+                        Scenario / Context
+                      </span>
+                      {currentQ.scenarioContext}
+                    </div>
+                  )}
+
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
+                    {currentQ.question}
+                  </h2>
 
                 {/* Multiple Choice Options */}
                 {currentQ.type === 'multiple_choice' && currentQ.options && (
@@ -899,14 +1620,14 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
                           onClick={() => handleSelectOption(optIdx)}
                           className={`w-full text-left flex items-start gap-3.5 rounded-xl border-2 p-4 transition ${
                             isSelected
-                              ? 'border-emerald-700 bg-emerald-50/70 shadow-xs'
+                              ? 'border-blue-600 bg-emerald-50/70 shadow-xs'
                               : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
                           }`}
                         >
                           <span
                             className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition ${
                               isSelected
-                                ? 'bg-emerald-700 text-white'
+                                ? 'bg-blue-600 text-white'
                                 : 'bg-slate-100 text-slate-600 border border-slate-300'
                             }`}
                           >
@@ -958,13 +1679,14 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
                       value={currentSub?.writtenAnswer || ''}
                       onChange={(e) => handleTextChange(e.target.value)}
                       placeholder="Write a clear, structured, and well-reasoned response..."
-                      className="w-full rounded-xl border-2 border-slate-200 p-4 text-sm text-slate-900 leading-relaxed placeholder-slate-400 focus:border-emerald-700 focus:outline-none transition resize-y"
+                      className="w-full rounded-xl border-2 border-slate-200 p-4 text-sm text-slate-900 leading-relaxed placeholder-slate-400 focus:border-blue-500 focus:outline-none transition resize-y select-text"
                     />
                     <p className="text-[11px] text-slate-500">
-                      Your written answer is saved automatically as you type and will be reviewed by the evaluation committee.
+                      Your written answer is saved automatically as you type. Pasting external text is disabled.
                     </p>
                   </div>
                 )}
+                </div>
               </div>
 
               {/* Bottom Question Navigation Footer */}
@@ -996,7 +1718,7 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowConfirmSubmit(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 shadow-sm transition"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-blue-700 shadow-sm transition"
                   >
                     <Send className="h-3.5 w-3.5" />
                     <span>Review & Submit</span>
@@ -1007,8 +1729,25 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
           )}
         </main>
 
-        {/* Right: Desktop Question Navigator Sidebar */}
+        {/* Right: Desktop Question Navigator & Camera Monitor Sidebar */}
         <aside className="hidden lg:flex w-72 flex-col border-l border-slate-200 bg-white p-5 space-y-5 overflow-y-auto shrink-0">
+          {!previewMode && cameraEnabled && (
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-900">
+              <div className="relative aspect-4/3 w-full bg-slate-900">
+                <video
+                  ref={videoRef}
+                  muted
+                  playsInline
+                  autoPlay
+                  className="h-full w-full object-cover scale-x-[-1]"
+                />
+                <span className="absolute bottom-2 left-2 rounded bg-slate-900/80 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                  Camera Active
+                </span>
+              </div>
+            </div>
+          )}
+
           <div>
             <div className="flex items-center justify-between text-xs font-bold text-slate-800 mb-2">
               <span>Exam Progress</span>
@@ -1052,7 +1791,7 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
                     onClick={() => setCurrentIndex(idx)}
                     className={`relative h-10 rounded-lg text-xs font-bold transition ${
                       isCurrent
-                        ? 'bg-slate-900 text-white ring-2 ring-emerald-500 ring-offset-1'
+                        ? 'bg-slate-900 text-white ring-2 ring-blue-500 ring-offset-1'
                         : isAnswered
                         ? 'bg-emerald-100 text-emerald-900 border border-emerald-300 hover:bg-emerald-200'
                         : 'bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100'
@@ -1097,7 +1836,7 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
               type="button"
               onClick={() => setShowConfirmSubmit(true)}
               disabled={isSubmitting}
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 shadow-sm transition disabled:opacity-50"
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-blue-700 shadow-sm transition disabled:opacity-50"
             >
               <BookmarkCheck className="h-4 w-4" />
               <span>Review & Submit Exam</span>
@@ -1199,7 +1938,7 @@ export const OnlineExamModal: React.FC<OnlineExamModalProps> = ({
                 type="button"
                 onClick={() => handleSubmitFinalExam(false)}
                 disabled={isSubmitting}
-                className="rounded-xl bg-emerald-700 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-800 shadow-md transition inline-flex items-center gap-2 disabled:opacity-50"
+                className="rounded-xl bg-blue-600 px-5 py-2 text-xs font-bold text-white hover:bg-blue-700 shadow-md transition inline-flex items-center gap-2 disabled:opacity-50"
               >
                 {isSubmitting && (
                   <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />

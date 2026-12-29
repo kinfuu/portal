@@ -125,10 +125,10 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-6 backdrop-blur-xs">
       <div className="flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         {/* Modal Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 bg-emerald-800 text-white">
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 bg-blue-600 text-white">
           <div>
             <div className="flex items-center gap-2">
-              <span className="rounded bg-emerald-700/80 px-2 py-0.5 text-[11px] font-medium text-emerald-100">
+              <span className="rounded bg-blue-600/80 px-2 py-0.5 text-[11px] font-medium text-emerald-100">
                 Job Application
               </span>
               <span className="text-xs text-emerald-200">{vacancy.location}</span>
@@ -142,7 +142,7 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-emerald-200 hover:bg-emerald-700 hover:text-white transition"
+            className="rounded-lg p-1.5 text-emerald-200 hover:bg-blue-600 hover:text-white transition"
           >
             ✕
           </button>
@@ -170,7 +170,7 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
                   value={applicantName}
                   onChange={(e) => setApplicantName(e.target.value)}
                   placeholder="e.g. Yobsan Bekele"
-                  className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -187,7 +187,7 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
                   value={applicantEmail}
                   onChange={(e) => setApplicantEmail(e.target.value)}
                   placeholder="candidate@gmail.com"
-                  className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -212,7 +212,7 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
                 <select
                   value={department}
                   onChange={(e) => setDepartment(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none shadow-2xs"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-blue-500 focus:outline-none shadow-2xs"
                 >
                   {vacancy.department && !DEPARTMENTS.includes(vacancy.department) && (
                     <option value={vacancy.department}>{vacancy.department} (Vacancy Specialization)</option>
@@ -236,7 +236,7 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
                     value={customDepartment}
                     onChange={(e) => setCustomDepartment(e.target.value)}
                     placeholder="Enter custom department or division..."
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none shadow-2xs"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none shadow-2xs"
                   />
                   <p className="mt-1 text-[11px] text-slate-500">
                     Type your specific department or team name.
@@ -265,7 +265,7 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
                   value={applicantPhone}
                   onChange={(e) => setApplicantPhone(e.target.value)}
                   placeholder="+251 91 123 4567"
-                  className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -281,7 +281,7 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   placeholder="e.g. Addis Ababa, Hawassa, Jimma"
-                  className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -293,7 +293,7 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
               <select
                 value={educationLevel}
                 onChange={(e) => setEducationLevel(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
               >
                 <option value="Bachelor's Degree">Bachelor's Degree (BSc/BA)</option>
                 <option value="Master's Degree">Master's Degree (MSc/MA)</option>
@@ -315,7 +315,7 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
                 value={experienceYears}
                 onChange={(e) => setExperienceYears(e.target.value)}
                 placeholder="e.g. 3 years, Fresh Graduate"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
               />
             </div>
 
@@ -338,7 +338,7 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
                   value={expectedSalary}
                   onChange={(e) => setExpectedSalary(e.target.value)}
                   placeholder="e.g. 55,000 ETB / month"
-                  className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-12 pr-3 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-12 pr-3 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -353,7 +353,7 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
               value={coverLetter}
               onChange={(e) => setCoverLetter(e.target.value)}
               placeholder="Briefly state your skills, past projects or achievements relevant to this role..."
-              className="w-full rounded-lg border border-slate-300 p-3 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 p-3 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
             />
           </div>
 
@@ -390,7 +390,7 @@ export const ApplyModal: React.FC<ApplyModalProps> = ({
               <button
                 type="submit"
                 disabled={loading || isClosed}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-md hover:bg-emerald-800 transition disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-md hover:bg-blue-700 transition disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5" />
                 {loading ? 'Submitting Application...' : isClosed ? 'Deadline Closed' : 'Submit Application'}

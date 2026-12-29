@@ -99,7 +99,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <div className="border-b border-slate-200 bg-white px-6 py-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-800 text-white">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white">
                 <Briefcase className="h-4 w-4" />
               </div>
               <div>
@@ -133,7 +133,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             }}
             className={`flex-1 py-3 text-center transition ${
               isLogin
-                ? 'border-b-2 border-emerald-700 bg-white font-bold text-emerald-800'
+                ? 'border-b-2 border-blue-600 bg-white font-bold text-blue-700'
                 : 'text-slate-500 hover:text-slate-800'
             }`}
           >
@@ -148,7 +148,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             }}
             className={`flex-1 py-3 text-center transition ${
               !isLogin
-                ? 'border-b-2 border-emerald-700 bg-white font-bold text-emerald-800'
+                ? 'border-b-2 border-blue-600 bg-white font-bold text-blue-700'
                 : 'text-slate-500 hover:text-slate-800'
             }`}
           >
@@ -159,9 +159,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <div className="p-6">
           {/* Target vacancy alert if applying */}
           {pendingVacancy && (
-            <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-xs text-emerald-950">
+            <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50/60 p-3 text-xs text-slate-900">
               <span className="font-semibold">Position:</span> {pendingVacancy.title} · {pendingVacancy.location}
-              <p className="mt-0.5 text-[11px] text-emerald-800">
+              <p className="mt-0.5 text-[11px] text-blue-700">
                 {isLogin
                   ? 'Sign in to continue your application.'
                   : 'Create your account first, then sign in to submit your application.'}
@@ -171,11 +171,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           {/* Success notice after registration */}
           {successNotice && (
-            <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+            <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-700">
               <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 mt-0.5" />
               <div>
-                <p className="font-bold text-emerald-900">Registration Complete!</p>
-                <p className="mt-0.5 text-emerald-700">{successNotice}</p>
+                <p className="font-bold text-blue-800">Registration Complete!</p>
+                <p className="mt-0.5 text-blue-600">{successNotice}</p>
               </div>
             </div>
           )}
@@ -200,7 +200,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="e.g. Yobsan Bekele"
-                    className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                    className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                   />
                 </div>
               </div>
@@ -216,7 +216,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@example.com"
-                  className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                  className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
             </div>
@@ -231,7 +231,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-10 text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                  className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-10 text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
                 <button
                   type="button"
@@ -248,7 +248,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="mt-2 w-full rounded-xl bg-emerald-700 py-2.5 font-bold text-white shadow-xs hover:bg-emerald-800 transition disabled:opacity-50"
+              className="mt-2 w-full rounded-xl bg-blue-600 py-2.5 font-bold text-white shadow-xs hover:bg-blue-700 transition disabled:opacity-50"
             >
               {loading
                 ? 'Processing...'
@@ -270,7 +270,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     setError(null);
                     setSuccessNotice(null);
                   }}
-                  className="font-bold text-emerald-700 hover:underline"
+                  className="font-bold text-blue-600 hover:underline"
                 >
                   Create an account
                 </button>
@@ -284,7 +284,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     setIsLogin(true);
                     setError(null);
                   }}
-                  className="font-bold text-emerald-700 hover:underline"
+                  className="font-bold text-blue-600 hover:underline"
                 >
                   Sign in here
                 </button>
@@ -307,7 +307,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <div className="mt-2.5 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px]">
                 <div className="flex items-center justify-between py-1.5 border-b border-slate-200">
                   <div>
-                    <span className="font-bold text-purple-900">System Admin:</span> admin@ethiojobs.et
+                    <span className="font-bold text-blue-600">System Admin:</span> admin@ethiojobs.et
                     <span className="text-slate-400 ml-1">(admin123)</span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -321,7 +321,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleDirectLogin('admin@ethiojobs.et', 'admin123')}
-                      className="rounded bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-800 hover:bg-purple-200"
+                      className="rounded bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700 hover:bg-blue-200"
                     >
                       Sign In
                     </button>
@@ -376,7 +376,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                 <div className="flex items-center justify-between py-1.5">
                   <div>
-                    <span className="font-bold text-emerald-900">Applicant:</span> yobsan@ethiojobs.et
+                    <span className="font-bold text-blue-800">Applicant:</span> yobsan@ethiojobs.et
                     <span className="text-slate-400 ml-1">(yobsan123)</span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -390,7 +390,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleDirectLogin('yobsan@ethiojobs.et', 'yobsan123')}
-                      className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 hover:bg-emerald-200"
+                      className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-blue-700 hover:bg-emerald-200"
                     >
                       Sign In
                     </button>

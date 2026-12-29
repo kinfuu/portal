@@ -70,15 +70,15 @@ export const CreateVacancyModal: React.FC<CreateVacancyModalProps> = ({ onClose,
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
       <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 bg-emerald-800 text-white">
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 bg-blue-600 text-white">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-700 text-emerald-100">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-emerald-100">
               <PlusCircle className="h-5 w-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold text-white">Post New Ethiopian Vacancy</h2>
-                <span className="rounded bg-emerald-900/80 border border-emerald-600/50 px-2 py-0.5 text-[10px] font-mono font-bold text-emerald-200">
+                <span className="rounded bg-blue-700/80 border border-blue-500/50 px-2 py-0.5 text-[10px] font-mono font-bold text-emerald-200">
                   ID: Auto-sequenced (01, 02...)
                 </span>
               </div>
@@ -87,7 +87,7 @@ export const CreateVacancyModal: React.FC<CreateVacancyModalProps> = ({ onClose,
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-emerald-200 hover:bg-emerald-700 hover:text-white"
+            className="rounded-lg p-1.5 text-emerald-200 hover:bg-blue-600 hover:text-white"
           >
             ✕
           </button>
@@ -109,7 +109,7 @@ export const CreateVacancyModal: React.FC<CreateVacancyModalProps> = ({ onClose,
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Senior Frontend Developer or Financial Officer"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:border-blue-500 focus:outline-none"
               />
             </div>
 
@@ -118,7 +118,7 @@ export const CreateVacancyModal: React.FC<CreateVacancyModalProps> = ({ onClose,
               <select
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-blue-500 focus:outline-none"
               >
                 <option value="Technology & IT">Technology & IT</option>
                 <option value="Banking & Finance">Banking & Finance</option>
@@ -140,7 +140,7 @@ export const CreateVacancyModal: React.FC<CreateVacancyModalProps> = ({ onClose,
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="e.g. Addis Ababa (Bole) or Hawassa"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:border-blue-500 focus:outline-none"
               />
             </div>
 
@@ -149,7 +149,7 @@ export const CreateVacancyModal: React.FC<CreateVacancyModalProps> = ({ onClose,
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-blue-500 focus:outline-none"
               >
                 <option value="Full-time">Full-time</option>
                 <option value="Contract">Contract</option>
@@ -168,7 +168,7 @@ export const CreateVacancyModal: React.FC<CreateVacancyModalProps> = ({ onClose,
                 required
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-blue-500 focus:outline-none"
               />
             </div>
           </div>
@@ -195,7 +195,7 @@ export const CreateVacancyModal: React.FC<CreateVacancyModalProps> = ({ onClose,
                   value={minSalary}
                   onChange={(e) => setMinSalary(e.target.value)}
                   placeholder="e.g. 50000"
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 font-semibold focus:border-emerald-600 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 font-semibold focus:border-blue-500 focus:outline-none"
                 />
               </div>
 
@@ -208,7 +208,7 @@ export const CreateVacancyModal: React.FC<CreateVacancyModalProps> = ({ onClose,
                   value={maxSalary}
                   onChange={(e) => setMaxSalary(e.target.value)}
                   placeholder="e.g. 75000"
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 font-semibold focus:border-emerald-600 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 font-semibold focus:border-blue-500 focus:outline-none"
                 />
               </div>
 
@@ -217,7 +217,7 @@ export const CreateVacancyModal: React.FC<CreateVacancyModalProps> = ({ onClose,
                 <select
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 font-semibold focus:border-emerald-600 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 font-semibold focus:border-blue-500 focus:outline-none"
                 >
                   <option value="ETB">ETB (Ethiopian Birr)</option>
                   <option value="USD">USD (US Dollar)</option>
@@ -231,7 +231,7 @@ export const CreateVacancyModal: React.FC<CreateVacancyModalProps> = ({ onClose,
                   type="checkbox"
                   checked={isNegotiable}
                   onChange={(e) => setIsNegotiable(e.target.checked)}
-                  className="h-4 w-4 rounded text-emerald-600 border-slate-300 focus:ring-emerald-500"
+                  className="h-4 w-4 rounded text-emerald-600 border-slate-300 focus:ring-blue-500"
                 />
                 <span>Salary is Negotiable (ደመወዝ በስምምነት ክፍት ነው)</span>
               </label>
@@ -251,7 +251,7 @@ export const CreateVacancyModal: React.FC<CreateVacancyModalProps> = ({ onClose,
                   value={negotiationNotes}
                   onChange={(e) => setNegotiationNotes(e.target.value)}
                   placeholder="e.g. Open to higher compensation based on exceptional candidate experience"
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-slate-800 focus:border-emerald-600 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-slate-800 focus:border-blue-500 focus:outline-none"
                 />
               </div>
             )}
@@ -265,7 +265,7 @@ export const CreateVacancyModal: React.FC<CreateVacancyModalProps> = ({ onClose,
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Outline mission, key duties, and scope of responsibilities..."
-              className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-emerald-600 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-blue-500 focus:outline-none"
             />
           </div>
 
@@ -277,7 +277,7 @@ export const CreateVacancyModal: React.FC<CreateVacancyModalProps> = ({ onClose,
               value={requirements}
               onChange={(e) => setRequirements(e.target.value)}
               placeholder="• BSc/BA in relevant field&#10;• 3+ years experience&#10;• Strong communication skills in Amharic & English"
-              className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-emerald-600 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-slate-900 focus:border-blue-500 focus:outline-none"
             />
           </div>
 
@@ -292,7 +292,7 @@ export const CreateVacancyModal: React.FC<CreateVacancyModalProps> = ({ onClose,
             <button
               type="submit"
               disabled={loading}
-              className="rounded-lg bg-emerald-700 px-5 py-2 font-bold text-white shadow-xs hover:bg-emerald-800 disabled:opacity-50"
+              className="rounded-lg bg-blue-600 px-5 py-2 font-bold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
             >
               {loading ? 'Publishing...' : 'Publish Job Opening'}
             </button>

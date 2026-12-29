@@ -116,7 +116,7 @@ export const ExamAuditLogPanel: React.FC<ExamAuditLogPanelProps> = ({ vacancies 
       case 'EXAM_VISIBILITY_TOGGLED_APPLICATION':
       case 'EXAM_VISIBILITY_TOGGLED_VACANCY':
         return (
-          <span className="inline-flex items-center gap-1 rounded-md bg-purple-50 px-2 py-0.5 text-[10px] font-bold text-purple-900 border border-purple-200">
+          <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-600 border border-blue-200">
             <Eye className="h-3 w-3" />
             {EVENT_LABELS[eventType]}
           </span>
@@ -299,7 +299,7 @@ export const ExamAuditLogPanel: React.FC<ExamAuditLogPanelProps> = ({ vacancies 
         <div className="flex items-start gap-3">
           <div
             className={`rounded-xl p-2.5 text-white shrink-0 ${
-              auditData.chainValid ? 'bg-emerald-700' : 'bg-rose-600'
+              auditData.chainValid ? 'bg-blue-600' : 'bg-rose-600'
             }`}
           >
             {auditData.chainValid ? (
@@ -342,7 +342,7 @@ export const ExamAuditLogPanel: React.FC<ExamAuditLogPanelProps> = ({ vacancies 
             disabled={auditData.logs.length === 0}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 transition"
           >
-            <FileJson className="h-3.5 w-3.5 text-purple-700" />
+            <FileJson className="h-3.5 w-3.5 text-blue-600" />
             <span>Export JSON</span>
           </button>
           <button
@@ -367,9 +367,9 @@ export const ExamAuditLogPanel: React.FC<ExamAuditLogPanelProps> = ({ vacancies 
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 flex items-center justify-between">
           <div>
             <div className="text-slate-500 font-medium">Admin Visibility Toggles</div>
-            <div className="text-xl font-black text-purple-900 mt-0.5">{visibilityToggleCount}</div>
+            <div className="text-xl font-black text-blue-600 mt-0.5">{visibilityToggleCount}</div>
           </div>
-          <EyeOff className="h-6 w-6 text-purple-700 opacity-80" />
+          <EyeOff className="h-6 w-6 text-blue-600 opacity-80" />
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 flex items-center justify-between">
           <div>
@@ -389,14 +389,14 @@ export const ExamAuditLogPanel: React.FC<ExamAuditLogPanelProps> = ({ vacancies 
             placeholder="Search candidate, actor, vacancy, or SHA-256 hash..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-slate-900 focus:border-purple-600 focus:outline-none"
+            className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-slate-900 focus:border-blue-600 focus:outline-none"
           />
         </div>
 
         <select
           value={eventFilter}
           onChange={(e) => setEventFilter(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 focus:border-purple-600 focus:outline-none"
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 focus:border-blue-600 focus:outline-none"
         >
           <option value="All">All Compliance Events</option>
           <option value="EXAM_ATTEMPT_STARTED">Exam Attempt Started</option>
@@ -410,7 +410,7 @@ export const ExamAuditLogPanel: React.FC<ExamAuditLogPanelProps> = ({ vacancies 
         <select
           value={vacancyFilter}
           onChange={(e) => setVacancyFilter(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 focus:border-purple-600 focus:outline-none max-w-[240px]"
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 focus:border-blue-600 focus:outline-none max-w-[240px]"
         >
           <option value="All">All Vacancies</option>
           {vacancies.map((v) => (
@@ -484,7 +484,7 @@ export const ExamAuditLogPanel: React.FC<ExamAuditLogPanelProps> = ({ vacancies 
                       <td className="px-4 py-3">
                         <div className="font-semibold text-slate-800">
                           {log.vacancyCode && (
-                            <span className="mr-1 rounded bg-purple-100 px-1 py-0.5 text-[10px] font-mono font-bold text-purple-900">
+                            <span className="mr-1 rounded bg-blue-100 px-1 py-0.5 text-[10px] font-mono font-bold text-blue-600">
                               {log.vacancyCode}
                             </span>
                           )}

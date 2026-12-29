@@ -13,7 +13,8 @@ import {
   VacancyExamConfig,
   ExamAuditEventType,
   ExamAuditLog,
-  ExamAuditLogResponse
+  ExamAuditLogResponse,
+  ExamIntegritySummary
 } from './types';
 import { evaluateExamSubmission } from './utils/examQuestions';
 
@@ -2054,7 +2055,7 @@ CREATE TABLE IF NOT EXISTS application_timeline (
       autoSubmitted?: boolean,
       actorId?: string,
       actorName?: string,
-      metadata?: { tabSwitchCount?: number; timeSpentSeconds?: number }
+      metadata?: { tabSwitchCount?: number; timeSpentSeconds?: number; integritySummary?: ExamIntegritySummary }
     ): Promise<ExamResult> => {
       const applications = readApplications();
       const vacancies = readVacancies();
@@ -2086,6 +2087,8 @@ CREATE TABLE IF NOT EXISTS application_timeline (
       const result = evaluateExamSubmission(questions, submissions, app, vac, isHidden);
       result.passingScore = vac.examPassingScore || 60;
 
+      const safeIntegrity = metadata?.integritySummary || null;
+
       // Update application
       applications[appIndex] = {
         ...app,
@@ -2097,6 +2100,7 @@ CREATE TABLE IF NOT EXISTS application_timeline (
         examSubmittedAt: result.submittedAt,
         examHideScore: isHidden,
         examAnswers: result.answers,
+        examIntegrity: safeIntegrity,
       };
 
       saveApplications(applications);
@@ -2111,13 +2115,18 @@ CREATE TABLE IF NOT EXISTS application_timeline (
           (l.eventType === 'EXAM_ATTEMPT_SUBMITTED' || l.eventType === 'EXAM_ATTEMPT_AUTO_SUBMITTED')
       ).length;
       const attemptNumber = Math.max(startsCount, subsCount + 1);
-      const safeTabSwitches = Math.max(0, Number(metadata?.tabSwitchCount) || 0);
+      const safeTabSwitches = Math.max(0, Number(metadata?.tabSwitchCount) || safeIntegrity?.tabSwitchCount || 0);
       const safeTimeSpent =
         metadata?.timeSpentSeconds !== undefined && Number.isFinite(Number(metadata.timeSpentSeconds))
           ? Math.max(0, Math.round(Number(metadata.timeSpentSeconds)))
           : null;
       const integrityMetaParts = [
-        safeTabSwitches > 0 ? `Tab switches detected: ${safeTabSwitches}.` : '',
+        safeIntegrity ? `Integrity: ${safeIntegrity.status}. Camera: ${safeIntegrity.cameraEnabled ? 'Enabled' : 'Not enabled'}.` : '',
+        safeTabSwitches > 0 ? `Tab switches: ${safeTabSwitches}.` : '',
+        safeIntegrity?.fullscreenExitCount ? `Fullscreen exits: ${safeIntegrity.fullscreenExitCount}.` : '',
+        safeIntegrity?.copyPasteAttempts ? `Copy/paste blocked: ${safeIntegrity.copyPasteAttempts}.` : '',
+        safeIntegrity?.cameraAlertCount ? `Camera alerts: ${safeIntegrity.cameraAlertCount}.` : '',
+        safeIntegrity?.autoSubmittedForIntegrity ? 'Auto-submitted after reaching warning limit.' : '',
         safeTimeSpent !== null ? `Duration: ${Math.floor(safeTimeSpent / 60)}m ${safeTimeSpent % 60}s.` : '',
       ].filter(Boolean);
 
@@ -2139,7 +2148,7 @@ CREATE TABLE IF NOT EXISTS application_timeline (
         examPercentage: result.percentage,
         examPassed: result.passed,
         newHideScore: isHidden,
-        details: `${autoSubmitted ? 'Timer expired (auto-submitted)' : 'Manual submission'} for Attempt #${attemptNumber}: ${result.totalScore}/${result.maxScore} (${result.percentage}%, ${result.passed ? 'Passed' : 'Failed'}). Score displayed to applicant: ${isHidden ? 'Hidden' : 'Visible'}.${integrityMetaParts.length ? ` ${integrityMetaParts.join(' ')}` : ''}`,
+        details: `${autoSubmitted ? (safeIntegrity?.autoSubmittedForIntegrity ? 'Integrity limit reached (auto-submitted)' : 'Timer expired (auto-submitted)') : 'Manual submission'} for Attempt #${attemptNumber}: ${result.totalScore}/${result.maxScore} (${result.percentage}%, ${result.passed ? 'Passed' : 'Failed'}). Score displayed to applicant: ${isHidden ? 'Hidden' : 'Visible'}.${integrityMetaParts.length ? ` ${integrityMetaParts.join(' ')}` : ''}`,
       });
 
       const isStaffRole = callerRole === 'system_admin' || callerRole === 'hr_admin' || callerRole === 'hr_employee';
@@ -2508,6 +2517,7 @@ CREATE TABLE IF NOT EXISTS application_timeline (
         submittedAt: app.examSubmittedAt || app.updatedAt,
         answers: rawAnswers,
         hideScoreFromApplicant: isHidden,
+        ...(isStaffRole && app.examIntegrity ? { examIntegrity: app.examIntegrity } : {}),
       };
     },
   };

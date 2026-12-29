@@ -91,6 +91,36 @@ export interface ExamAnswerRecord {
   evaluatorFeedback?: string;
 }
 
+export type ExamIntegrityViolationType =
+  | 'tab_switch'
+  | 'window_blur'
+  | 'fullscreen_exit'
+  | 'copy_paste'
+  | 'shortcut_blocked'
+  | 'camera_lost'
+  | 'camera_blocked';
+
+export interface ExamIntegrityViolation {
+  type: ExamIntegrityViolationType;
+  timestamp: string;
+  detail: string;
+}
+
+export interface ExamIntegritySummary {
+  tabSwitchCount: number;
+  windowBlurCount: number;
+  fullscreenExitCount: number;
+  copyPasteAttempts: number;
+  blockedShortcutAttempts: number;
+  cameraEnabled: boolean;
+  cameraAlertCount: number;
+  totalViolations: number;
+  autoSubmittedForIntegrity: boolean;
+  status: 'Clean' | 'Warning' | 'Flagged';
+  violations: ExamIntegrityViolation[];
+  timeSpentSeconds?: number | null;
+}
+
 export interface ExamResult {
   id: string;
   applicationId: string;
@@ -108,6 +138,7 @@ export interface ExamResult {
   answers: ExamAnswerRecord[];
   hideScoreFromApplicant: boolean;
   passingScore?: number;
+  examIntegrity?: ExamIntegritySummary | null;
 }
 
 export type ExamAuditEventType =
@@ -277,6 +308,7 @@ export interface Application {
   examQuestionCount?: number;
   examDurationMinutes?: number;
   examPassingScore?: number;
+  examIntegrity?: ExamIntegritySummary | null;
 }
 
 export interface AuthResponse {

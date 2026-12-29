@@ -3,6 +3,10 @@
 @theme {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-canvas: #f4f7fc;
+  --color-brand: #2563eb;
+  --color-brand-hover: #1d4ed8;
+  --color-brand-soft: #eef4ff;
 }
 
 @layer base {
@@ -14,8 +18,24 @@
   }
 
   body {
-    background-color: #f8fafc;
+    background-color: #f4f7fc;
     color: #0f172a;
   }
 }
 
+.surface-card {
+  background-color: #ffffff;
+  border: 1px solid #edf2f7;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.035);
+}
+
+.surface-card-hover {
+  transition: box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.surface-card-hover:hover {
+  border-color: #dbeafe;
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.08);
+}

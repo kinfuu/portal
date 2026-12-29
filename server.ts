@@ -187,14 +187,14 @@ async function seedInitialData() {
         id BIGSERIAL PRIMARY KEY,
         seq_number INTEGER NOT NULL,
         event_type VARCHAR(80) NOT NULL,
-        application_id BIGINT REFERENCES applications(id) ON DELETE SET NULL,
+        application_id TEXT,
         app_code VARCHAR(50),
-        vacancy_id BIGINT REFERENCES vacancies(id) ON DELETE SET NULL,
+        vacancy_id TEXT,
         vacancy_code VARCHAR(50),
         vacancy_title VARCHAR(255),
-        applicant_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+        applicant_id TEXT,
         applicant_name VARCHAR(255),
-        actor_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+        actor_id TEXT,
         actor_name VARCHAR(255) NOT NULL,
         actor_role VARCHAR(50) NOT NULL,
         attempt_number INTEGER,
@@ -213,16 +213,31 @@ async function seedInitialData() {
       );
     `);
 
+    // Ensure staff profile columns on users table exist first (isolated so nothing can skip them)
+    try {
+      await pool.query(`
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(50);
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS department VARCHAR(150);
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS job_title VARCHAR(150);
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS employee_id VARCHAR(80);
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS location VARCHAR(150);
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'Active';
+        UPDATE users SET status = 'Active' WHERE status IS NULL;
+      `);
+    } catch (userMigErr) {
+      console.error('Error migrating users table columns:', userMigErr);
+    }
+
+    try {
+      await pool.query(`
+        ALTER TABLE applications ADD COLUMN IF NOT EXISTS exam_integrity JSONB;
+      `);
+    } catch (intMigErr) {
+      console.error('Error migrating applications.exam_integrity column:', intMigErr);
+    }
+
     // Migrate any legacy roles to the 4 standardized roles, and ensure sequence and salary negotiation columns exist
     await pool.query(`
-      ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(50);
-      ALTER TABLE users ADD COLUMN IF NOT EXISTS department VARCHAR(150);
-      ALTER TABLE users ADD COLUMN IF NOT EXISTS job_title VARCHAR(150);
-      ALTER TABLE users ADD COLUMN IF NOT EXISTS employee_id VARCHAR(80);
-      ALTER TABLE users ADD COLUMN IF NOT EXISTS location VARCHAR(150);
-      ALTER TABLE users ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'Active';
-      UPDATE users SET status = 'Active' WHERE status IS NULL;
-
       ALTER TABLE applications ADD COLUMN IF NOT EXISTS department VARCHAR(150);
       ALTER TABLE applications ADD COLUMN IF NOT EXISTS seq_number INTEGER;
       ALTER TABLE applications ADD COLUMN IF NOT EXISTS app_code VARCHAR(50);
@@ -2785,7 +2800,7 @@ app.post('/api/applications/:id/exam-attempt-start', authenticateToken, async (r
 app.post('/api/applications/:id/submit-exam', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const { answers = [], autoSubmitted = false, tabSwitchCount = 0, timeSpentSeconds } = req.body;
+    const { answers = [], autoSubmitted = false, tabSwitchCount = 0, timeSpentSeconds, integritySummary } = req.body;
 
     const appRes = await pool.query(
       `SELECT a.*, v.title as vacancy_title, v.job_code as vacancy_code, v.department as vacancy_department, v.hide_exam_score as vac_hide_score, v.exam_passing_score, v.exam_questions
@@ -2841,7 +2856,65 @@ app.post('/api/applications/:id/submit-exam', authenticateToken, async (req: Aut
     }, vac as any, isScoreHidden);
     result.passingScore = passingScore;
 
-    // Save full graded record to PostgreSQL
+    // Normalize and sanitize integrity metadata (never trust raw unbounded arrays)
+    const allowedTypes = new Set([
+      'tab_switch',
+      'window_blur',
+      'fullscreen_exit',
+      'copy_paste',
+      'shortcut_blocked',
+      'camera_lost',
+      'camera_blocked',
+    ]);
+    const rawInt = integritySummary && typeof integritySummary === 'object' ? integritySummary : {};
+    const safeNum = (v: unknown) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? Math.min(999, Math.round(n)) : 0;
+    };
+    const safeTabSwitches = Math.max(safeNum(tabSwitchCount), safeNum(rawInt.tabSwitchCount));
+    const safeWindowBlurs = safeNum(rawInt.windowBlurCount);
+    const safeFullscreenExits = safeNum(rawInt.fullscreenExitCount);
+    const safeCopyPaste = safeNum(rawInt.copyPasteAttempts);
+    const safeShortcuts = safeNum(rawInt.blockedShortcutAttempts);
+    const safeCameraAlerts = safeNum(rawInt.cameraAlertCount);
+    const safeCameraEnabled = Boolean(rawInt.cameraEnabled);
+    const safeAutoForIntegrity = Boolean(rawInt.autoSubmittedForIntegrity);
+    const safeTimeSpent = Number.isFinite(Number(timeSpentSeconds)) && Number(timeSpentSeconds) >= 0
+      ? Math.round(Number(timeSpentSeconds))
+      : null;
+    const rawViolations = Array.isArray(rawInt.violations) ? rawInt.violations.slice(0, 50) : [];
+    const safeViolations = rawViolations
+      .filter((v: any) => v && typeof v === 'object' && allowedTypes.has(String(v.type)))
+      .map((v: any) => ({
+        type: String(v.type),
+        timestamp: typeof v.timestamp === 'string' ? v.timestamp.slice(0, 40) : new Date().toISOString(),
+        detail: typeof v.detail === 'string' ? v.detail.slice(0, 200) : '',
+      }));
+    const totalViolations =
+      safeTabSwitches + safeWindowBlurs + safeFullscreenExits + safeCopyPaste + safeShortcuts + safeCameraAlerts;
+    const integrityStatus: 'Clean' | 'Warning' | 'Flagged' =
+      safeAutoForIntegrity || safeTabSwitches + safeWindowBlurs + safeFullscreenExits + safeCameraAlerts >= 3
+        ? 'Flagged'
+        : totalViolations > 0
+        ? 'Warning'
+        : 'Clean';
+
+    const sanitizedIntegrity = {
+      tabSwitchCount: safeTabSwitches,
+      windowBlurCount: safeWindowBlurs,
+      fullscreenExitCount: safeFullscreenExits,
+      copyPasteAttempts: safeCopyPaste,
+      blockedShortcutAttempts: safeShortcuts,
+      cameraEnabled: safeCameraEnabled,
+      cameraAlertCount: safeCameraAlerts,
+      totalViolations,
+      autoSubmittedForIntegrity: safeAutoForIntegrity,
+      status: integrityStatus,
+      violations: safeViolations,
+      timeSpentSeconds: safeTimeSpent,
+    };
+
+    // Save full graded record and integrity telemetry to PostgreSQL
     await pool.query(
       `UPDATE applications
        SET exam_status = 'Completed',
@@ -2852,8 +2925,9 @@ app.post('/api/applications/:id/submit-exam', authenticateToken, async (req: Aut
            exam_submitted_at = NOW(),
            exam_hide_score = $5,
            exam_answers = $6,
+           exam_integrity = $7,
            updated_at = NOW()
-       WHERE id = $7`,
+       WHERE id = $8`,
       [
         result.totalScore,
         result.maxScore,
@@ -2861,6 +2935,7 @@ app.post('/api/applications/:id/submit-exam', authenticateToken, async (req: Aut
         result.grade,
         isScoreHidden,
         JSON.stringify(result.answers),
+        JSON.stringify(sanitizedIntegrity),
         appRow.id
       ]
     );
@@ -2872,7 +2947,9 @@ app.post('/api/applications/:id/submit-exam', authenticateToken, async (req: Aut
       [
         appRow.id,
         req.user?.fullName || 'Applicant',
-        `Candidate completed online written assessment (${result.answers.length} questions submitted).`
+        safeAutoForIntegrity
+          ? `Online exam auto-submitted due to integrity violations (${totalViolations} events logged).`
+          : `Candidate completed online written assessment (${result.answers.length} questions submitted).`
       ]
     );
 
@@ -2887,12 +2964,16 @@ app.post('/api/applications/:id/submit-exam', authenticateToken, async (req: Aut
     );
     const attemptNumber = Math.max(attCountRes.rows[0]?.starts || 0, (subCountRes.rows[0]?.subs || 0) + 1);
 
-    const safeTabSwitches = Math.max(0, Number(tabSwitchCount) || 0);
-    const safeTimeSpent = Number.isFinite(Number(timeSpentSeconds)) && Number(timeSpentSeconds) >= 0
-      ? Math.round(Number(timeSpentSeconds))
-      : null;
     const integrityMetaParts = [
-      safeTabSwitches > 0 ? `Tab switches detected: ${safeTabSwitches}.` : '',
+      `Integrity: ${integrityStatus}.`,
+      `Camera: ${safeCameraEnabled ? 'Enabled' : 'Not enabled'}.`,
+      safeTabSwitches > 0 ? `Tab switches: ${safeTabSwitches}.` : '',
+      safeWindowBlurs > 0 ? `Focus losses: ${safeWindowBlurs}.` : '',
+      safeFullscreenExits > 0 ? `Fullscreen exits: ${safeFullscreenExits}.` : '',
+      safeCopyPaste > 0 ? `Copy/paste blocked: ${safeCopyPaste}.` : '',
+      safeShortcuts > 0 ? `Shortcuts blocked: ${safeShortcuts}.` : '',
+      safeCameraAlerts > 0 ? `Camera alerts: ${safeCameraAlerts}.` : '',
+      safeAutoForIntegrity ? 'Auto-submitted after reaching warning limit.' : '',
       safeTimeSpent !== null ? `Duration: ${Math.floor(safeTimeSpent / 60)}m ${safeTimeSpent % 60}s.` : '',
     ].filter(Boolean);
 
@@ -2915,7 +2996,7 @@ app.post('/api/applications/:id/submit-exam', authenticateToken, async (req: Aut
       examPassed: result.passed,
       newHideScore: isScoreHidden,
       ipAddress: getClientIp(req),
-      details: `${autoSubmitted ? 'Timer expired (auto-submitted)' : 'Manual submission'} for Attempt #${attemptNumber}: ${result.totalScore}/${result.maxScore} (${result.percentage}%, ${result.passed ? 'Passed' : 'Failed'}). Score displayed to applicant: ${isScoreHidden ? 'Hidden' : 'Visible'}.${integrityMetaParts.length ? ` ${integrityMetaParts.join(' ')}` : ''}`,
+      details: `${autoSubmitted ? (safeAutoForIntegrity ? 'Integrity limit reached (auto-submitted)' : 'Timer expired (auto-submitted)') : 'Manual submission'} for Attempt #${attemptNumber}: ${result.totalScore}/${result.maxScore} (${result.percentage}%, ${result.passed ? 'Passed' : 'Failed'}). Score displayed to applicant: ${isScoreHidden ? 'Hidden' : 'Visible'}. ${integrityMetaParts.join(' ')}`,
     });
 
     // If System Admin decided to hide scores from applicant, mask numeric score details in applicant response
@@ -3374,6 +3455,10 @@ app.get('/api/applications/:id/exam-result', authenticateToken, async (req: Auth
       });
     }
 
+    const parsedIntegrity = row.exam_integrity
+      ? (typeof row.exam_integrity === 'string' ? JSON.parse(row.exam_integrity) : row.exam_integrity)
+      : null;
+
     const result: any = {
       id: `exam-res-${row.id}`,
       applicationId: String(row.id),
@@ -3391,6 +3476,7 @@ app.get('/api/applications/:id/exam-result', authenticateToken, async (req: Auth
       submittedAt: row.exam_submitted_at || row.updated_at,
       answers: rawAnswers,
       hideScoreFromApplicant: isHiddenFromCandidate,
+      ...(isStaffUser && parsedIntegrity ? { examIntegrity: parsedIntegrity } : {}),
     };
 
     res.json(result);
@@ -4977,6 +5063,73 @@ app.post('/api/admin/apply-database-connection', authenticateToken, async (req: 
       code: error.code,
     });
   }
+});
+
+// GET /api/admin/supabase-link (Return the project's Supabase Dashboard URL without exposing credentials)
+app.get('/api/admin/supabase-link', authenticateToken, (req: AuthenticatedRequest, res: Response) => {
+  if (!isSystemAdmin(req.user?.role)) {
+    return res.status(403).json({ error: 'Permission denied: System Administrator required' });
+  }
+
+  let projectRef: string | null = null;
+  const isValidRef = (ref?: string | null) =>
+    Boolean(
+      ref &&
+        /^[a-z0-9]{10,40}$/i.test(ref) &&
+        !ref.toLowerCase().includes('your-project-ref') &&
+        !ref.toLowerCase().includes('placeholder')
+    );
+
+  // 1. Check SUPABASE_URL (e.g. https://<ref>.supabase.co)
+  const supabaseUrl = process.env.SUPABASE_URL;
+  if (supabaseUrl) {
+    try {
+      const parsed = new URL(supabaseUrl);
+      const match = parsed.hostname.match(/^([a-z0-9-]+)\.supabase\.co$/i);
+      if (match && isValidRef(match[1])) {
+        projectRef = match[1];
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  }
+
+  // 2. Check DATABASE_URL / SUPABASE_DB_URL (pooler or direct connection)
+  if (!projectRef) {
+    const dbUrl = process.env.DATABASE_URL || process.env.SUPABASE_DB_URL;
+    if (dbUrl) {
+      try {
+        const parsed = new URL(dbUrl);
+        const user = decodeURIComponent(parsed.username || '');
+        const host = parsed.hostname.toLowerCase();
+
+        if (host.endsWith('.pooler.supabase.com')) {
+          const userMatch = user.match(/^postgres\.([a-z0-9-]+)$/i);
+          if (userMatch && isValidRef(userMatch[1])) {
+            projectRef = userMatch[1];
+          }
+        } else {
+          const directMatch = host.match(/^db\.([a-z0-9-]+)\.supabase\.co$/i);
+          if (directMatch && isValidRef(directMatch[1])) {
+            projectRef = directMatch[1];
+          }
+        }
+      } catch {
+        // ignore invalid connection string
+      }
+    }
+  }
+
+  const dashboardUrl = projectRef
+    ? `https://supabase.com/dashboard/project/${projectRef}`
+    : 'https://supabase.com/dashboard/projects';
+
+  res.json({
+    isSupabase: Boolean(projectRef),
+    databaseMode: projectRef ? 'supabase' : 'builtin',
+    projectRef,
+    dashboardUrl,
+  });
 });
 
 // Setup Vite middleware in dev or serve dist in production

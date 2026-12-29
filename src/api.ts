@@ -1,4 +1,4 @@
-import { User, Vacancy, Application, AuthResponse, ExamQuestion, ExamAnswerSubmission, ExamResult, VacancyExamConfig, ExamAuditLogResponse } from './types';
+import { User, Vacancy, Application, AuthResponse, ExamQuestion, ExamAnswerSubmission, ExamResult, VacancyExamConfig, ExamAuditLogResponse, ExamIntegritySummary } from './types';
 import { localStore } from './localStore';
 
 const API_BASE = '/api';
@@ -468,6 +468,30 @@ export const api = {
     );
   },
 
+  // Get safe Supabase Dashboard URL for the connected project
+  getSupabaseDashboardLink: async (): Promise<{
+    isSupabase: boolean;
+    databaseMode?: 'supabase' | 'builtin';
+    projectRef: string | null;
+    dashboardUrl: string;
+  }> => {
+    return executeWithFallback(
+      () =>
+        safeApiRequest<{
+          isSupabase: boolean;
+          databaseMode?: 'supabase' | 'builtin';
+          projectRef: string | null;
+          dashboardUrl: string;
+        }>('/admin/supabase-link'),
+      async () => ({
+        isSupabase: false,
+        databaseMode: 'builtin',
+        projectRef: null,
+        dashboardUrl: 'https://supabase.com/dashboard/projects',
+      })
+    );
+  },
+
   // Closed Vacancies Export Data & Endpoints
   getClosedApplicantsData: async (vacancyId?: string): Promise<{
     closedVacancies: Vacancy[];
@@ -558,7 +582,7 @@ export const api = {
     applicationId: string,
     answers: ExamAnswerSubmission[],
     autoSubmitted = false,
-    metadata?: { tabSwitchCount?: number; timeSpentSeconds?: number }
+    metadata?: { tabSwitchCount?: number; timeSpentSeconds?: number; integritySummary?: ExamIntegritySummary }
   ): Promise<ExamResult> => {
     const current = getStoredUser();
     return executeWithFallback(

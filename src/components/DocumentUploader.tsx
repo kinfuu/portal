@@ -87,7 +87,7 @@ export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
           <select
             value={selectedType}
             onChange={(e) => setSelectedType(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 focus:border-emerald-600 focus:outline-none"
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none"
           >
             <option value="Resume / CV">Resume / CV</option>
             <option value="Academic Degree">Academic Degree / Diploma</option>
@@ -118,7 +118,7 @@ export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
         }}
         className={`relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-5 text-center transition-colors ${
           dragActive
-            ? 'border-emerald-600 bg-emerald-50/50'
+            ? 'border-blue-500 bg-emerald-50/50'
             : 'border-slate-300 bg-white hover:bg-slate-50'
         }`}
       >

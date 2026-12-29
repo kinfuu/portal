@@ -29,6 +29,12 @@ CREATE TABLE users (
   password_hash TEXT NOT NULL,
   full_name VARCHAR(255) NOT NULL,
   role VARCHAR(50) NOT NULL DEFAULT 'applicant', -- 'system_admin' | 'hr_admin' | 'hr_employee' | 'applicant'
+  phone VARCHAR(50),
+  department VARCHAR(150),
+  job_title VARCHAR(150),
+  employee_id VARCHAR(80),
+  location VARCHAR(150),
+  status VARCHAR(30) NOT NULL DEFAULT 'Active',
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
 );

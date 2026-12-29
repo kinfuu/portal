@@ -343,7 +343,7 @@ export const ExportClosedApplicantsModal: React.FC<ExportClosedApplicantsModalPr
               onClick={() => setActiveTab('export')}
               className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
                 activeTab === 'export'
-                  ? 'bg-emerald-700 text-white shadow-xs'
+                  ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-200/60 hover:text-slate-900'
               }`}
             >
@@ -354,7 +354,7 @@ export const ExportClosedApplicantsModal: React.FC<ExportClosedApplicantsModalPr
               onClick={() => setActiveTab('import')}
               className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
                 activeTab === 'import'
-                  ? 'bg-emerald-700 text-white shadow-xs'
+                  ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-200/60 hover:text-slate-900'
               }`}
             >
@@ -405,7 +405,7 @@ export const ExportClosedApplicantsModal: React.FC<ExportClosedApplicantsModalPr
                 <select
                   value={selectedVacancyId}
                   onChange={(e) => setSelectedVacancyId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-emerald-600 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-blue-500 focus:outline-none"
                 >
                   <option value="All">All Closed Positions ({closedVacancies.length})</option>
                   {closedVacancies.map((v) => (
@@ -464,7 +464,7 @@ export const ExportClosedApplicantsModal: React.FC<ExportClosedApplicantsModalPr
                 <button
                   onClick={handleExportExcel}
                   disabled={exportLoading !== null || sortedApplicants.length === 0}
-                  className="flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-800 disabled:opacity-50 transition"
+                  className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50 transition"
                 >
                   {exportLoading === 'excel' ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -506,7 +506,7 @@ export const ExportClosedApplicantsModal: React.FC<ExportClosedApplicantsModalPr
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     placeholder="Search candidate name or position in preview..."
-                    className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-800 focus:border-blue-500 focus:outline-none"
                   />
                 </div>
               </div>
@@ -542,7 +542,7 @@ export const ExportClosedApplicantsModal: React.FC<ExportClosedApplicantsModalPr
                         {/* Position Header Banner */}
                         <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5">
                           <div className="flex items-center gap-2">
-                            <span className="rounded bg-emerald-800 px-2 py-0.5 text-[10px] font-mono font-bold text-white">
+                            <span className="rounded bg-blue-600 px-2 py-0.5 text-[10px] font-mono font-bold text-white">
                               {vac.jobCode || `VAC-${String(vac.seqNumber || gIdx + 1).padStart(2, '0')}`}
                             </span>
                             <span className="text-xs font-bold text-slate-900">
@@ -673,7 +673,7 @@ export const ExportClosedApplicantsModal: React.FC<ExportClosedApplicantsModalPr
               <select
                 value={importTargetVacancyId}
                 onChange={(e) => setImportTargetVacancyId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-emerald-600 focus:outline-none"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-blue-500 focus:outline-none"
               >
                 <option value="">-- Select Vacancy Position --</option>
                 {vacancies.map((v) => (
@@ -685,7 +685,7 @@ export const ExportClosedApplicantsModal: React.FC<ExportClosedApplicantsModalPr
             </div>
 
             {/* Upload Zone */}
-            <div className="rounded-2xl border-2 border-dashed border-slate-300 p-8 text-center hover:border-emerald-600 bg-slate-50/40 transition">
+            <div className="rounded-2xl border-2 border-dashed border-slate-300 p-8 text-center hover:border-blue-500 bg-slate-50/40 transition">
               <input
                 type="file"
                 id="excel-file-input"
@@ -732,7 +732,7 @@ export const ExportClosedApplicantsModal: React.FC<ExportClosedApplicantsModalPr
                   <button
                     onClick={handleExecuteImport}
                     disabled={importLoading || !importTargetVacancyId}
-                    className="flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50 transition shadow-xs"
+                    className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50 transition shadow-xs"
                   >
                     {importLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
                     <span>Confirm & Import {parsedRows.length} Candidates</span>
@@ -794,7 +794,7 @@ export const ExportClosedApplicantsModal: React.FC<ExportClosedApplicantsModalPr
                 <button
                   onClick={handleExportExcel}
                   disabled={exportLoading !== null || sortedApplicants.length === 0}
-                  className="flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50 transition shadow-xs"
+                  className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50 transition shadow-xs"
                 >
                   <FileSpreadsheet className="h-4 w-4" />
                   <span>Download Excel</span>

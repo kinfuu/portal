@@ -460,10 +460,10 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
         <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-6 py-4">
           <div>
             <div className="flex items-center gap-2">
-              <span className="rounded bg-purple-900 px-2 py-0.5 text-[10px] font-mono font-bold text-white">
+              <span className="rounded bg-blue-600 px-2 py-0.5 text-[10px] font-mono font-bold text-white">
                 {vacancy.jobCode || 'VAC'}
               </span>
-              <span className="text-xs font-semibold text-purple-800">{vacancy.department}</span>
+              <span className="text-xs font-semibold text-blue-700">{vacancy.department}</span>
             </div>
             <h2 className="mt-1 text-lg font-bold text-slate-900">
               Manage Written Exam & Result Visibility
@@ -497,7 +497,7 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
 
           {loading ? (
             <div className="py-12 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
-              <div className="h-5 w-5 animate-spin rounded-full border-2 border-purple-700 border-t-transparent" />
+              <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
               <span>Loading vacancy exam configuration...</span>
             </div>
           ) : (
@@ -519,7 +519,7 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
                       onClick={() => setHideScore(false)}
                       className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold border transition ${
                         !hideScore
-                          ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                           : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
@@ -544,7 +544,7 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-slate-200 pt-3 text-xs">
                   <div>
                     <label className="font-semibold text-slate-700 flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5 text-purple-700" />
+                      <Clock className="h-3.5 w-3.5 text-blue-600" />
                       Time Limit (Minutes)
                     </label>
                     <input
@@ -553,12 +553,12 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
                       max={180}
                       value={durationMinutes}
                       onChange={(e) => setDurationMinutes(Math.max(5, Number(e.target.value) || 25))}
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono font-bold text-slate-900 focus:border-purple-600 focus:outline-none"
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
                     />
                   </div>
                   <div>
                     <label className="font-semibold text-slate-700 flex items-center gap-1">
-                      <Award className="h-3.5 w-3.5 text-purple-700" />
+                      <Award className="h-3.5 w-3.5 text-blue-600" />
                       Passing Score (%)
                     </label>
                     <input
@@ -567,7 +567,7 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
                       max={100}
                       value={passingScore}
                       onChange={(e) => setPassingScore(Math.min(100, Math.max(1, Number(e.target.value) || 60)))}
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono font-bold text-slate-900 focus:border-purple-600 focus:outline-none"
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
                     />
                   </div>
                   <div className="rounded-xl bg-white border border-slate-200 p-2.5 flex flex-col justify-center">
@@ -592,10 +592,10 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
               </div>
 
               {/* 2. Upload Questions Toolbar */}
-              <div className="rounded-2xl border border-purple-200 bg-purple-50/40 p-4 space-y-3">
+              <div className="rounded-2xl border border-blue-200 bg-blue-50/40 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-purple-950">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-blue-800">
                       Upload or Build Written Exam Questions
                     </h4>
                     <p className="text-[11px] text-slate-600">
@@ -615,7 +615,7 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
                       type="button"
                       disabled={Boolean(extractingFile)}
                       onClick={() => fileInputRef.current?.click()}
-                      className="flex items-center gap-1.5 rounded-xl bg-purple-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-purple-950 disabled:opacity-60 shadow-xs transition"
+                      className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 shadow-xs transition"
                     >
                       {extractingFile ? (
                         <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
@@ -628,9 +628,9 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
                     <button
                       type="button"
                       onClick={handleLoadSectorBank}
-                      className="flex items-center gap-1.5 rounded-xl border border-purple-300 bg-white px-3 py-2 text-xs font-bold text-purple-900 hover:bg-purple-50 transition"
+                      className="flex items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-600 hover:bg-blue-50 transition"
                     >
-                      <Sparkles className="h-3.5 w-3.5 text-purple-700" />
+                      <Sparkles className="h-3.5 w-3.5 text-blue-600" />
                       <span>Load Sector Template (5 Qs)</span>
                     </button>
 
@@ -640,7 +640,7 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
                         resetQuestionForm();
                         setShowAddForm(true);
                       }}
-                      className="flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 transition"
+                      className="flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-700 transition"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       <span>Add Question</span>
@@ -648,12 +648,12 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-purple-200/70 pt-2.5 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-blue-200/70 pt-2.5 text-[11px]">
                   <div className="flex items-center gap-3 text-slate-600">
                     <button
                       type="button"
                       onClick={handleDownloadSampleCsv}
-                      className="inline-flex items-center gap-1 font-semibold text-purple-800 hover:underline"
+                      className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline"
                     >
                       <Download className="h-3 w-3" />
                       Download Sample CSV Template
@@ -661,7 +661,7 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
                     <button
                       type="button"
                       onClick={handleDownloadSampleJson}
-                      className="inline-flex items-center gap-1 font-semibold text-purple-800 hover:underline"
+                      className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline"
                     >
                       <Download className="h-3 w-3" />
                       Download Sample JSON Template
@@ -803,7 +803,7 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
                     </button>
                     <button
                       type="submit"
-                      className="rounded-lg bg-emerald-700 px-4 py-1.5 font-bold text-white hover:bg-emerald-800"
+                      className="rounded-lg bg-blue-600 px-4 py-1.5 font-bold text-white hover:bg-blue-700"
                     >
                       {editingIndex !== null ? 'Update Question' : 'Add Question to Exam'}
                     </button>
@@ -838,7 +838,7 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
                       >
                         <div className="space-y-1.5 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded bg-purple-100 px-2 py-0.5 font-mono text-[10px] font-bold text-purple-900">
+                            <span className="rounded bg-blue-100 px-2 py-0.5 font-mono text-[10px] font-bold text-blue-600">
                               Q{idx + 1}
                             </span>
                             <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
@@ -879,7 +879,7 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
                           <button
                             type="button"
                             onClick={() => handleEditQuestion(idx)}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-purple-50 hover:text-purple-700 transition"
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-blue-50 hover:text-blue-600 transition"
                             title="Edit Question"
                           >
                             <Edit3 className="h-4 w-4" />
@@ -915,7 +915,7 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
               <button
                 type="button"
                 onClick={() => setShowPreviewExam(true)}
-                className="flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-800 transition"
+                className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-700 transition"
               >
                 <PlayCircle className="h-3.5 w-3.5" />
                 <span>Start Exam</span>
@@ -932,7 +932,7 @@ export const ExamQuestionsManagerModal: React.FC<ExamQuestionsManagerModalProps>
               type="button"
               disabled={saving || loading}
               onClick={handleSaveAndPublish}
-              className="flex items-center gap-1.5 rounded-xl bg-purple-900 px-5 py-2 text-xs font-bold text-white shadow-md hover:bg-purple-950 disabled:opacity-50 transition"
+              className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2 text-xs font-bold text-white shadow-md hover:bg-blue-700 disabled:opacity-50 transition"
             >
               <Save className="h-3.5 w-3.5" />
               <span>{saving ? 'Saving...' : 'Save & Publish Exam'}</span>
